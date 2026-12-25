@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 test("histórico, resumo, resultados e dados originais", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/");
+  await page.goto("/visao-geral");
   await expect(page.getByText("Demonstração · dados de exemplo")).toBeVisible();
   await expect(page.getByText("R$ 9.800,00").first()).toBeVisible();
   await page
@@ -78,7 +78,7 @@ test("edição exige revisão explícita e preserva versão", async ({ page }) =
 });
 test("layout em dispositivo móvel sem overflow da página", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/visao-geral");
   await expect(
     page.getByRole("heading", { name: "Recebíveis, sob controle." }),
   ).toBeVisible();
