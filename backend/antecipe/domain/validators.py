@@ -29,11 +29,17 @@ def validate_individual(title: Title, config: Configuration, situation: str | No
                 situation,
                 ", ".join(p["situacoes_aceitas"]),
             )
-            message = (
-                f"Sacado com situação irregular: o CNPJ {title.debtor_document} consta como "
-                f"{situation or 'não encontrado no cadastro'}. "
-                f"Só são aceitos sacados com situação {limit}."
-            )
+            if situation is None:
+                message = (
+                    f"Cadastro do sacado não encontrado: o CNPJ {title.debtor_document} não consta "
+                    "na base cadastral utilizada nesta análise. Não foi possível confirmar "
+                    f"se sua situação atende às opções aceitas pelo fundo: {limit}."
+                )
+            else:
+                message = (
+                    f"Sacado com situação irregular: o CNPJ {title.debtor_document} consta como "
+                    f"{situation}. Só são aceitos sacados com situação {limit}."
+                )
         elif code == "TIPO_RECEBIVEL":
             failed = title.receivable_type not in p["tipos_aceitos"]
             observed, limit = title.receivable_type, ", ".join(p["tipos_aceitos"])

@@ -37,8 +37,9 @@ from test_t13_worker import prepare
             "SITUACAO_CADASTRAL_SACADO",
             {},
             None,
-            "Sacado com situação irregular: o CNPJ 22.144.961/0001-02 consta como não encontrado no cadastro. "
-            "Só são aceitos sacados com situação ATIVA.",
+            "Cadastro do sacado não encontrado: o CNPJ 22.144.961/0001-02 não consta "
+            "na base cadastral utilizada nesta análise. Não foi possível confirmar "
+            "se sua situação atende às opções aceitas pelo fundo: ATIVA.",
         ),
         (
             "TIPO_RECEBIVEL",
