@@ -17,7 +17,7 @@ test("API indisponível mostra erro e correlação, sem inventar dados", async (
       },
     }),
   );
-  await page.goto(origin);
+  await page.goto(origin + "/visao-geral");
   await expect(page.getByRole("alert")).toContainText("Banco indisponível");
   await expect(page.getByRole("alert")).toContainText(
     examples.ErroResponse.request_id,
@@ -170,7 +170,7 @@ test("histórico vazio apresenta orientação de importação", async ({ page })
   await page.route("**/api/v1/lotes**", (r) =>
     r.fulfill({ json: { itens: [], proximo_cursor: null, limit: 10 } }),
   );
-  await page.goto(origin);
+  await page.goto(origin + "/visao-geral");
   await expect(
     page.getByText("Nenhuma importação encontrada.", { exact: false }),
   ).toBeVisible();

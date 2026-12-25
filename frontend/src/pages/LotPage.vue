@@ -148,7 +148,7 @@ onUnmounted(() => {
         Acompanhe o processamento e consulte as decisões da análise.
       </p>
     </div>
-    <q-btn flat icon="arrow_back" label="Histórico" to="/" />
+    <q-btn flat icon="arrow_back" label="Histórico" to="/visao-geral" />
   </div>
   <ErrorNotice :error="error">
     <q-btn flat label="Atualizar estado" @click="refresh" />

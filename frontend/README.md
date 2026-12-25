@@ -34,7 +34,8 @@ A demonstração é identificada no cabeçalho. Usa exclusivamente exemplos sint
 
 ## Telas
 
-- **Visão geral:** resumo do último lote e histórico com filtro de status e cursores. As métricas não representam a carteira global.
+- **Home (`/`):** página institucional, sem chamadas à API. Textos e exemplos ficam em `src/homeContent.ts`; as telas do sistema usam `src/layouts/AppLayout.vue`.
+- **Visão geral (`/visao-geral`):** resumo do último lote e histórico com filtro de status e cursores. As métricas não representam a carteira global.
 - **Painel do cedente:** valor a receber, motivos de recusa, vencimentos, fundos, sacados e notas de uma empresa em um lote. Os valores e percentuais vêm prontos da API. Sem login, qualquer pessoa pode consultar qualquer empresa.
 - **Importação:** múltiplos CSV/XLSX, limites publicados pelo backend, SHA-256, manifesto imutável, batches atômicos, progresso de transferência e recuperação por confirmação de arquivos. Envios são sequenciais (dentro do limite máximo de duas transferências concorrentes). XLSX usa a primeira aba com dados (`aba=null`).
 - **Acompanhamento:** polling visível com backoff e Retry-After, estados de processamento, pendências acionáveis, retomada explícita, contadores separados e resumos por fundo. Fundos sem regras não impedem a consulta dos resultados dos fundos configurados.

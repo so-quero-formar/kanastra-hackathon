@@ -245,7 +245,7 @@ async function submit() {
         Envie seus recebíveis para análise das regras de cada fundo.
       </p>
     </div>
-    <q-btn flat icon="arrow_back" label="Voltar" to="/" />
+    <q-btn flat icon="arrow_back" label="Voltar" to="/visao-geral" />
   </div>
   <q-banner v-if="demo" class="info-banner q-mb-lg">
     Demonstração: o envio é simulado. Os resultados são exemplos fixos e não

@@ -115,7 +115,7 @@ test("demonstração: escolhe a empresa pela busca e vê o resultado", async ({
 }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/");
+  await page.goto("/visao-geral");
   await page.getByText("Painel do cedente").click();
   await expect(
     page.getByText("Escolha sua empresa para ver o resultado."),

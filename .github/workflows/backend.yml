@@ -1,5 +1,8 @@
 name: backend
 on: [push, pull_request, workflow_dispatch]
+env:
+  # Fora da faixa de portas temporarias do Linux (32768-60999), que podem ja estar em uso no runner.
+  TEST_DATABASE_URL: postgresql+psycopg://antecipe:antecipe@127.0.0.1:15432/antecipe_test
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -10,7 +13,7 @@ jobs:
           POSTGRES_USER: antecipe
           POSTGRES_PASSWORD: antecipe
           POSTGRES_DB: antecipe_test
-        ports: ['55432:5432']
+        ports: ['15432:5432']
         options: --health-cmd "pg_isready -U antecipe" --health-interval 2s --health-retries 30
     steps:
       - uses: actions/checkout@v4
@@ -37,7 +40,7 @@ jobs:
           POSTGRES_USER: antecipe
           POSTGRES_PASSWORD: antecipe
           POSTGRES_DB: antecipe_test
-        ports: ['55432:5432']
+        ports: ['15432:5432']
         options: --health-cmd "pg_isready -U antecipe" --health-interval 2s --health-retries 30
     steps:
       - uses: actions/checkout@v4
