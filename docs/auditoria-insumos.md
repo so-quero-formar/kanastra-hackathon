@@ -33,7 +33,7 @@ Contagem de motivos no gabarito: TIPO_RECEBIVEL 9.842; PRAZO_MAXIMO 4.671; CONCE
 
 **Duplicidade de aprovações:** as linhas 7371, 7372, 7373 e 7374 contêm a mesma chave operacional de cedente/sacado/documento `1-767495` no ANTECIPE e aparecem aprovadas. A regra obrigatória de unicidade impede essas aprovações posteriores. A comparação utilizou os documentos normalizados e o número textual, não apenas o número da nota.
 
-**Concentração depende do estado inicial:** a linha 3 está barrada por concentração do sacado, embora seu nominal seja R$ 3.807,37 e o teto de 10% do PL do ANTECIPE seja R$ 5.307.402,80. Em estado inicial sem exposição anterior, somente as primeiras linhas não demonstram essa recusa. O estado anterior usado para gerar a referência precisa ser informado; não inferi-lo para forçar concordância.
+**Concentração depende do critério de exposição:** a linha 3 (`1-759172`) tem nominal de R$ 3.807,37, enquanto o PL do ANTECIPE é R$ 53.074.028,00 e o limite de 10% é R$ 5.307.402,80. As 1.169 notas da raiz do sacado `58206002` somam R$ 6.634.253,50 no estoque completo, exatamente 12,5% do PL. Portanto, o motivo de concentração do gabarito é compatível com a soma de todo o estoque dessa raiz, mas não com o critério atual de aprovadas acumuladas mais a nota em análise, sem exposição anterior. A troca de critério precisa ser confirmada antes de mudar as decisões do motor. O CNPJ `58206002000111` também está ausente do CSV cadastral; ausência de informação não comprova situação irregular.
 
 ## Consequência para a aceitação
 
