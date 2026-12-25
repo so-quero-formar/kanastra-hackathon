@@ -57,6 +57,10 @@ export function lotMessage(lot: DTO<"LoteDTO">) {
       return "O processamento foi interrompido. Consulte o motivo abaixo e a ação disponível para continuar. Os resultados existentes podem estar incompletos.";
   }
 }
+export const missingRules = (result: DTO<"ResultadoDTO">) =>
+  result.erros_dados.some((e) => e.codigo === "FUNDO_SEM_REGRAS");
+export const resultStatus = (result: DTO<"ResultadoDTO">) =>
+  missingRules(result) ? "FUNDO_SEM_REGRAS" : (result.status ?? "ERRO_DADOS");
 export function resultMessage(result: DTO<"ResultadoDTO">) {
   if (result.tipo === "ERRO_DADOS" || !result.status)
     return (

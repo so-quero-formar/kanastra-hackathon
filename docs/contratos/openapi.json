@@ -2783,6 +2783,586 @@
         }
       }
     },
+    "/lotes/{lote_id}/cedentes": {
+      "get": {
+        "operationId": "listarCedentesLote",
+        "summary": "Listar cedentes com notas processadas no lote",
+        "description": "Ordem por nome e documento. busca compara substring do nome ou prefixo do CNPJ. Documentos fora do padrão de 14 dígitos não aparecem.",
+        "tags": [
+          "lotes"
+        ],
+        "parameters": [
+          {
+            "name": "lote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            }
+          },
+          {
+            "name": "busca",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Identificador de correlação da requisição atual."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CedentesPageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição ou cursor inválido.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "description": "Segundos; somente quando retry automático for apropriado."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErroResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso ou versão não encontrado.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "description": "Segundos; somente quando retry automático for apropriado."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErroResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falha de validação do contrato.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "description": "Segundos; somente quando retry automático for apropriado."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErroResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro inesperado.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "description": "Segundos; somente quando retry automático for apropriado."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErroResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Infraestrutura indisponível; observar Retry-After quando presente.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "description": "Segundos; somente quando retry automático for apropriado."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErroResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lotes/{lote_id}/cedentes/{documento}/painel": {
+      "get": {
+        "operationId": "consultarPainelCedente",
+        "summary": "Valores, motivos, vencimentos e sacados de um cedente",
+        "description": "Sem autenticação no MVP: qualquer cliente pode consultar qualquer cedente.",
+        "tags": [
+          "lotes"
+        ],
+        "parameters": [
+          {
+            "name": "lote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "documento",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{14}$"
+            }
+          },
+          {
+            "name": "fundo_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Identificador de correlação da requisição atual."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PainelCedenteResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso ou versão não encontrado.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "description": "Segundos; somente quando retry automático for apropriado."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErroResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falha de validação do contrato.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "description": "Segundos; somente quando retry automático for apropriado."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErroResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro inesperado.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "description": "Segundos; somente quando retry automático for apropriado."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErroResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Infraestrutura indisponível; observar Retry-After quando presente.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "description": "Segundos; somente quando retry automático for apropriado."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErroResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/lotes/{lote_id}/cedentes/{documento}/notas": {
+      "get": {
+        "operationId": "listarNotasCedente",
+        "summary": "Consultar as notas de um cedente por cursor",
+        "description": "Filtros combinados com AND, na ordem dos arquivos e das linhas. motivo só combina com situacao=RECUSADA ou ausente (422).",
+        "tags": [
+          "lotes"
+        ],
+        "parameters": [
+          {
+            "name": "lote_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "documento",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9]{14}$"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 4096
+            }
+          },
+          {
+            "name": "fundo_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "situacao",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/SituacaoNota"
+            }
+          },
+          {
+            "name": "motivo",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/CodigoRecusa"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sucesso.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "description": "Identificador de correlação da requisição atual."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotasCedentePageResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Requisição ou cursor inválido.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "description": "Segundos; somente quando retry automático for apropriado."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErroResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Recurso ou versão não encontrado.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "description": "Segundos; somente quando retry automático for apropriado."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErroResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Falha de validação do contrato.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "description": "Segundos; somente quando retry automático for apropriado."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErroResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Erro inesperado.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "description": "Segundos; somente quando retry automático for apropriado."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErroResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Infraestrutura indisponível; observar Retry-After quando presente.",
+            "headers": {
+              "X-Request-Id": {
+                "schema": {
+                  "type": "string",
+                  "format": "uuid"
+                }
+              },
+              "Retry-After": {
+                "schema": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "description": "Segundos; somente quando retry automático for apropriado."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErroResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/arquivos/{arquivo_id}": {
       "get": {
         "operationId": "consultarArquivo",
@@ -5681,6 +6261,351 @@
           }
         ]
       },
+      "SituacaoNota": {
+        "type": "string",
+        "description": "Situação da nota para o cedente. AGUARDANDO_REGRAS: o fundo ainda não tem regras; a nota não foi recusada nem analisada.",
+        "enum": [
+          "APROVADA",
+          "RECUSADA",
+          "AGUARDANDO_REGRAS",
+          "DADOS_INVALIDOS"
+        ]
+      },
+      "GrupoNotasDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "quantidade": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "nominal": {
+            "$ref": "#/components/schemas/Dinheiro"
+          }
+        },
+        "required": [
+          "quantidade",
+          "nominal"
+        ]
+      },
+      "CedenteDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "documento": {
+            "type": "string",
+            "pattern": "^[0-9]{14}$"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "notas": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "documento",
+          "nome",
+          "notas"
+        ],
+        "description": "Cedente identificado pelo CNPJ de 14 dígitos nas notas já processadas do lote."
+      },
+      "ResumoCedenteDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "definitivo": {
+            "type": "boolean"
+          },
+          "enviadas": {
+            "$ref": "#/components/schemas/GrupoNotasDTO"
+          },
+          "aprovadas": {
+            "$ref": "#/components/schemas/GrupoNotasDTO"
+          },
+          "recusadas": {
+            "$ref": "#/components/schemas/GrupoNotasDTO"
+          },
+          "aguardando_regras": {
+            "$ref": "#/components/schemas/GrupoNotasDTO"
+          },
+          "dados_invalidos": {
+            "$ref": "#/components/schemas/GrupoNotasDTO"
+          },
+          "total_desconto": {
+            "$ref": "#/components/schemas/Dinheiro"
+          },
+          "total_liquido": {
+            "$ref": "#/components/schemas/Dinheiro"
+          },
+          "taxa_aprovacao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DecimalNaoNegativo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Percentual de notas aprovadas entre as decididas (aprovadas + recusadas); null sem decisões."
+          }
+        },
+        "required": [
+          "definitivo",
+          "enviadas",
+          "aprovadas",
+          "recusadas",
+          "aguardando_regras",
+          "dados_invalidos",
+          "total_desconto",
+          "total_liquido",
+          "taxa_aprovacao"
+        ],
+        "description": "enviadas soma as quatro situações das notas já processadas. definitivo=false enquanto o lote não terminar."
+      },
+      "FundoCedenteDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "fundo": {
+            "$ref": "#/components/schemas/FundoDTO"
+          },
+          "enviadas": {
+            "$ref": "#/components/schemas/GrupoNotasDTO"
+          },
+          "aprovadas": {
+            "$ref": "#/components/schemas/GrupoNotasDTO"
+          },
+          "recusadas": {
+            "$ref": "#/components/schemas/GrupoNotasDTO"
+          },
+          "aguardando_regras": {
+            "$ref": "#/components/schemas/GrupoNotasDTO"
+          },
+          "dados_invalidos": {
+            "$ref": "#/components/schemas/GrupoNotasDTO"
+          },
+          "total_desconto": {
+            "$ref": "#/components/schemas/Dinheiro"
+          },
+          "total_liquido": {
+            "$ref": "#/components/schemas/Dinheiro"
+          },
+          "taxa_aprovacao": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DecimalNaoNegativo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Percentual de notas aprovadas entre as decididas (aprovadas + recusadas); null sem decisões."
+          }
+        },
+        "required": [
+          "fundo",
+          "enviadas",
+          "aprovadas",
+          "recusadas",
+          "aguardando_regras",
+          "dados_invalidos",
+          "total_desconto",
+          "total_liquido",
+          "taxa_aprovacao"
+        ]
+      },
+      "MotivoCedenteDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "codigo": {
+            "$ref": "#/components/schemas/CodigoRecusa"
+          },
+          "quantidade": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "nominal": {
+            "$ref": "#/components/schemas/Dinheiro"
+          },
+          "percentual_recusado": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DecimalNaoNegativo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Participação no nominal recusado."
+          }
+        },
+        "required": [
+          "codigo",
+          "quantidade",
+          "nominal",
+          "percentual_recusado"
+        ],
+        "description": "Uma nota pode ter vários motivos; a soma dos motivos pode superar o total recusado."
+      },
+      "VencimentoCedenteDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "mes": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])$",
+            "examples": [
+              "2026-10"
+            ]
+          },
+          "quantidade": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "nominal": {
+            "$ref": "#/components/schemas/Dinheiro"
+          },
+          "percentual_aprovado": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DecimalNaoNegativo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Participação no nominal aprovado."
+          }
+        },
+        "required": [
+          "mes",
+          "quantidade",
+          "nominal",
+          "percentual_aprovado"
+        ],
+        "description": "Notas aprovadas por mês de vencimento original. Meses intermediários sem notas vêm zerados, exceto em intervalos maiores que 24 meses."
+      },
+      "SacadoCedenteDTO": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "raiz_cnpj": {
+            "type": "string",
+            "pattern": "^[0-9]{8}$"
+          },
+          "nome": {
+            "type": "string"
+          },
+          "enviadas": {
+            "$ref": "#/components/schemas/GrupoNotasDTO"
+          },
+          "aprovadas": {
+            "$ref": "#/components/schemas/GrupoNotasDTO"
+          },
+          "percentual_aprovado": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DecimalNaoNegativo"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Participação no nominal aprovado do cedente."
+          },
+          "recusadas_concentracao": {
+            "$ref": "#/components/schemas/GrupoNotasDTO"
+          }
+        },
+        "required": [
+          "raiz_cnpj",
+          "nome",
+          "enviadas",
+          "aprovadas",
+          "percentual_aprovado",
+          "recusadas_concentracao"
+        ],
+        "description": "Somente notas deste cedente; não informa a exposição total do sacado no fundo."
+      },
+      "PainelCedenteResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "lote_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lote_nome": {
+            "type": "string"
+          },
+          "lote_status": {
+            "$ref": "#/components/schemas/StatusLote"
+          },
+          "cedente": {
+            "$ref": "#/components/schemas/CedenteDTO"
+          },
+          "fundo_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uuid"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resumo": {
+            "$ref": "#/components/schemas/ResumoCedenteDTO"
+          },
+          "fundos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundoCedenteDTO"
+            }
+          },
+          "motivos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MotivoCedenteDTO"
+            }
+          },
+          "vencimentos": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VencimentoCedenteDTO"
+            }
+          },
+          "sacados": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SacadoCedenteDTO"
+            },
+            "maxItems": 10
+          },
+          "total_sacados": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "lote_id",
+          "lote_nome",
+          "lote_status",
+          "cedente",
+          "fundo_id",
+          "resumo",
+          "fundos",
+          "motivos",
+          "vencimentos",
+          "sacados",
+          "total_sacados"
+        ],
+        "description": "Painel de um cedente em um lote. fundo_id filtra tudo, exceto fundos. sacados traz os dez maiores por nominal enviado; total_sacados conta todos."
+      },
       "PaginacaoQuery": {
         "type": "object",
         "additionalProperties": false,
@@ -5784,6 +6709,68 @@
               "ANALISE",
               "ERRO_DADOS"
             ]
+          }
+        },
+        "required": []
+      },
+      "ListarCedentesQuery": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 50
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "busca": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          }
+        },
+        "required": []
+      },
+      "PainelCedenteQuery": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "fundo_id": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": []
+      },
+      "ListarNotasCedenteQuery": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100,
+            "default": 50
+          },
+          "cursor": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
+          },
+          "fundo_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "situacao": {
+            "$ref": "#/components/schemas/SituacaoNota"
+          },
+          "motivo": {
+            "$ref": "#/components/schemas/CodigoRecusa"
           }
         },
         "required": []
@@ -5928,6 +6915,72 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ResumoFundoDTO"
+            },
+            "maxItems": 100
+          },
+          "proximo_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "itens",
+          "proximo_cursor",
+          "limit"
+        ]
+      },
+      "CedentesPageResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CedenteDTO"
+            },
+            "maxItems": 100
+          },
+          "proximo_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        },
+        "required": [
+          "itens",
+          "proximo_cursor",
+          "limit"
+        ]
+      },
+      "NotasCedentePageResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "itens": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ResultadoDTO"
             },
             "maxItems": 100
           },

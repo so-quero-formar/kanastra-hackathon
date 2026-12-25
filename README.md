@@ -305,6 +305,12 @@ Selecione um arquivo em **Arquivo para consulta** e examine a tabela **Resultado
 
 Use os filtros de resultado e motivo, os botões anterior/próxima e a ação de detalhe de cada linha. Durante o processamento, **Atualizar** busca os resultados mais recentes. Os cards mostram os totais do lote, não apenas os itens visíveis na página.
 
+### Consultar o painel do cedente
+
+Em **Painel do cedente**, escolha a empresa pelo nome ou CNPJ. A tela mostra, para um lote, o valor líquido a receber, os motivos de recusa, os vencimentos, a divisão por fundo, a concentração por sacado e cada nota. Notas de fundos sem configuração aparecem como **Aguardando regras**, separadas das recusadas.
+
+Como o MVP não tem login, qualquer pessoa com acesso ao sistema pode consultar qualquer empresa. Antes do uso real, é preciso incluir autenticação e restringir cada usuário à própria empresa.
+
 ## 8. Parar e voltar a usar
 
 Para parar os serviços preservando o banco, o histórico e os arquivos recebidos:

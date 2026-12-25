@@ -44,6 +44,10 @@ const menu = ref(false);
           </q-item-section>
           <q-item-section>Visão geral</q-item-section>
         </q-item>
+        <q-item clickable to="/painel" active-class="nav-active">
+          <q-item-section avatar><q-icon name="storefront" /></q-item-section>
+          <q-item-section>Painel do cedente</q-item-section>
+        </q-item>
         <q-item clickable to="/novo" active-class="nav-active">
           <q-item-section avatar><q-icon name="upload_file" /></q-item-section>
           <q-item-section>Importar recebíveis</q-item-section>

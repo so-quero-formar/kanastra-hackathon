@@ -34,7 +34,7 @@ O front não calcula PL, concentração, prazo decisório ou deságio. Formata v
 
 ## Mapa completo de operações
 
-Todas as rotas da tabela são relativas a `/api/v1`. IDs nos paths são UUID. `PaginacaoQuery` contém `limit` (1–100, default 50) e `cursor` opcional.
+Todas as rotas da tabela são relativas a `/api/v1`. IDs nos paths são UUID; `documento` é o CNPJ do cedente, com 14 dígitos. `PaginacaoQuery` contém `limit` (1–100, default 50) e `cursor` opcional.
 
 | Método e rota | Query | Request/body | Sucesso | Response |
 |---|---|---|---|---|
@@ -54,6 +54,9 @@ Todas as rotas da tabela são relativas a `/api/v1`. IDs nos paths são UUID. `P
 | GET `/lotes/{lote_id}/arquivos` | `PaginacaoQuery` | — | 200 | `ArquivosPageResponse` |
 | GET `/lotes/{lote_id}/pendencias` | `PaginacaoQuery` | — | 200 | `PendenciasPageResponse` |
 | GET `/lotes/{lote_id}/resumos-fundos` | `PaginacaoQuery` | — | 200 | `ResumosFundosPageResponse` |
+| GET `/lotes/{lote_id}/cedentes` | `ListarCedentesQuery` | — | 200 | `CedentesPageResponse` |
+| GET `/lotes/{lote_id}/cedentes/{documento}/painel` | `PainelCedenteQuery` | — | 200 | `PainelCedenteResponse` |
+| GET `/lotes/{lote_id}/cedentes/{documento}/notas` | `ListarNotasCedenteQuery` | — | 200 | `NotasCedentePageResponse` |
 | GET `/arquivos/{arquivo_id}` | — | — | 200 | `ArquivoDTO` |
 | GET `/arquivos/{arquivo_id}/resultados` | `ListarResultadosQuery` | — | 200 | `ResultadosPageResponse` |
 
@@ -183,6 +186,18 @@ Cada resultado contém `id` UUID, `arquivo_id`, `lote_id`, `sequencia`, `linha` 
 
 Listagens auxiliares usam cursor e ordenação estável: fundos por `(cnpj,id)`, lotes por `(criado_em DESC,id DESC)`, arquivos por `(ordem,id)`, resumos por `(cnpj,id)` e pendências por `(codigo,fundo_id,arquivo_id,linha)` com nulos ordenados primeiro e desempate interno. Cursores de pendências tornam-se inválidos quando muda o conjunto de bloqueios: reiniciar a listagem após retomar. Histórico fixa o teto da primeira página; campos de status/progresso podem atualizar, sem prometer snapshot transacional dessas colunas.
 
+## Fluxo 5 — Painel do cedente
+
+O painel mostra as notas de um cedente em **um** lote. Não some lotes: uma nota aprovada e reenviada é recusada como duplicada no lote seguinte e entraria duas vezes na conta.
+
+- **Cedente:** documento normalizado com 14 dígitos. Notas com outro documento não aparecem em `/cedentes`, mas continuam nos totais do lote. Cedente sem notas processadas no lote retorna 404.
+- **Situações:** cada nota está em uma só: `APROVADA`, `RECUSADA`, `AGUARDANDO_REGRAS` (diagnóstico `FUNDO_SEM_REGRAS`) ou `DADOS_INVALIDOS`. `enviadas` é a soma das quatro.
+- **Percentuais:** calculados pelo backend, com duas casas; `null` quando a base não é positiva. A taxa de aprovação considera só notas decididas.
+- **Motivos:** uma nota conta em cada motivo que a barrou; a soma pode superar o total recusado.
+- **Filtros:** `fundo_id` restringe tudo, exceto a lista `fundos`. Em `/notas`, `motivo` só combina com `situacao=RECUSADA` ou ausente; caso contrário, 422.
+- **Sacados:** agrupados pela raiz do CNPJ, só com notas do próprio cedente. A exposição total do sacado no fundo não é exposta.
+- **Acesso:** como o MVP não tem autenticação, qualquer cliente consulta qualquer cedente. O uso real exige login e autorização por empresa.
+
 ## Precisão e consistência do domínio
 
 - Calcular desconto simples com Decimal e precisão interna de 38 dígitos. Não quantizar taxa diária; calcular desconto como `(nominal * taxa_mensal * prazo) / (100 * base_dias)` para evitar arredondamento intermediário desnecessário. Quantizar desconto a centavos com `ROUND_HALF_UP` no fechamento da nota e calcular líquido por diferença.
@@ -215,7 +230,7 @@ Erros do worker são persistidos em `LoteDTO.erro`/`ArquivoDTO.erro`, sem mudar 
 ## Testes compartilhados obrigatórios
 
 1. Validar OpenAPI, resolver todas as referências e validar exemplos contra os schemas antes de implementar.
-2. Backend: tipos, nulos, limites, unions, decimais e códigos HTTP respeitam o contrato; parâmetros inativos não são validados. Parametrizar os 18 operationIds.
+2. Backend: tipos, nulos, limites, unions, decimais e códigos HTTP respeitam o contrato; parâmetros inativos não são validados. Parametrizar todos os operationIds.
 3. Frontend: mocks usam os tipos e fixtures fornecidos; testar upload multipart com arquivos de mesmo nome, retry, bloqueio por fundos sem regras, edição concorrente, estados vazios/erro e tabela por cursor.
 4. Integração real: manifesto → upload → indexação → bloqueio por 17 configurações ausentes → configuração explícita → retomada → polling → filtros/resultados. Rodar em banco limpo; nunca obter resultados esperados do gabarito dentro do motor.
 5. Regressão: round-trip Decimal/string; CNPJ e documento com zeros; mudança de regras após snapshot; retry após commit; navegação durante processamento; todos os erros de validação no mesmo envelope.

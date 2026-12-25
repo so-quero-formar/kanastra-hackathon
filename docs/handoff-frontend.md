@@ -51,7 +51,7 @@ O front não calcula PL, concentração, prazo decisório ou deságio. Formata v
 
 ## Mapa completo de operações
 
-Todas as rotas da tabela são relativas a `/api/v1`. IDs nos paths são UUID. `PaginacaoQuery` contém `limit` (1–100, default 50) e `cursor` opcional.
+Todas as rotas da tabela são relativas a `/api/v1`. IDs nos paths são UUID; `documento` é o CNPJ do cedente, com 14 dígitos. `PaginacaoQuery` contém `limit` (1–100, default 50) e `cursor` opcional.
 
 | Método e rota | Query | Request/body | Sucesso | Response |
 |---|---|---|---|---|
@@ -71,6 +71,9 @@ Todas as rotas da tabela são relativas a `/api/v1`. IDs nos paths são UUID. `P
 | GET `/lotes/{lote_id}/arquivos` | `PaginacaoQuery` | — | 200 | `ArquivosPageResponse` |
 | GET `/lotes/{lote_id}/pendencias` | `PaginacaoQuery` | — | 200 | `PendenciasPageResponse` |
 | GET `/lotes/{lote_id}/resumos-fundos` | `PaginacaoQuery` | — | 200 | `ResumosFundosPageResponse` |
+| GET `/lotes/{lote_id}/cedentes` | `ListarCedentesQuery` | — | 200 | `CedentesPageResponse` |
+| GET `/lotes/{lote_id}/cedentes/{documento}/painel` | `PainelCedenteQuery` | — | 200 | `PainelCedenteResponse` |
+| GET `/lotes/{lote_id}/cedentes/{documento}/notas` | `ListarNotasCedenteQuery` | — | 200 | `NotasCedentePageResponse` |
 | GET `/arquivos/{arquivo_id}` | — | — | 200 | `ArquivoDTO` |
 | GET `/arquivos/{arquivo_id}/resultados` | `ListarResultadosQuery` | — | 200 | `ResultadosPageResponse` |
 
@@ -200,6 +203,18 @@ Cada resultado contém `id` UUID, `arquivo_id`, `lote_id`, `sequencia`, `linha` 
 
 Listagens auxiliares usam cursor e ordenação estável: fundos por `(cnpj,id)`, lotes por `(criado_em DESC,id DESC)`, arquivos por `(ordem,id)`, resumos por `(cnpj,id)` e pendências por `(codigo,fundo_id,arquivo_id,linha)` com nulos ordenados primeiro e desempate interno. Cursores de pendências tornam-se inválidos quando muda o conjunto de bloqueios: reiniciar a listagem após retomar. Histórico fixa o teto da primeira página; campos de status/progresso podem atualizar, sem prometer snapshot transacional dessas colunas.
 
+## Fluxo 5 — Painel do cedente
+
+O painel mostra as notas de um cedente em **um** lote. Não some lotes: uma nota aprovada e reenviada é recusada como duplicada no lote seguinte e entraria duas vezes na conta.
+
+- **Cedente:** documento normalizado com 14 dígitos. Notas com outro documento não aparecem em `/cedentes`, mas continuam nos totais do lote. Cedente sem notas processadas no lote retorna 404.
+- **Situações:** cada nota está em uma só: `APROVADA`, `RECUSADA`, `AGUARDANDO_REGRAS` (diagnóstico `FUNDO_SEM_REGRAS`) ou `DADOS_INVALIDOS`. `enviadas` é a soma das quatro.
+- **Percentuais:** calculados pelo backend, com duas casas; `null` quando a base não é positiva. A taxa de aprovação considera só notas decididas.
+- **Motivos:** uma nota conta em cada motivo que a barrou; a soma pode superar o total recusado.
+- **Filtros:** `fundo_id` restringe tudo, exceto a lista `fundos`. Em `/notas`, `motivo` só combina com `situacao=RECUSADA` ou ausente; caso contrário, 422.
+- **Sacados:** agrupados pela raiz do CNPJ, só com notas do próprio cedente. A exposição total do sacado no fundo não é exposta.
+- **Acesso:** como o MVP não tem autenticação, qualquer cliente consulta qualquer cedente. O uso real exige login e autorização por empresa.
+
 ## Precisão e consistência do domínio
 
 - Calcular desconto simples com Decimal e precisão interna de 38 dígitos. Não quantizar taxa diária; calcular desconto como `(nominal * taxa_mensal * prazo) / (100 * base_dias)` para evitar arredondamento intermediário desnecessário. Quantizar desconto a centavos com `ROUND_HALF_UP` no fechamento da nota e calcular líquido por diferença.
@@ -232,7 +247,7 @@ Erros do worker são persistidos em `LoteDTO.erro`/`ArquivoDTO.erro`, sem mudar 
 ## Testes compartilhados obrigatórios
 
 1. Validar OpenAPI, resolver todas as referências e validar exemplos contra os schemas antes de implementar.
-2. Backend: tipos, nulos, limites, unions, decimais e códigos HTTP respeitam o contrato; parâmetros inativos não são validados. Parametrizar os 18 operationIds.
+2. Backend: tipos, nulos, limites, unions, decimais e códigos HTTP respeitam o contrato; parâmetros inativos não são validados. Parametrizar todos os operationIds.
 3. Frontend: mocks usam os tipos e fixtures fornecidos; testar upload multipart com arquivos de mesmo nome, retry, bloqueio por fundos sem regras, edição concorrente, estados vazios/erro e tabela por cursor.
 4. Integração real: manifesto → upload → indexação → bloqueio por 17 configurações ausentes → configuração explícita → retomada → polling → filtros/resultados. Rodar em banco limpo; nunca obter resultados esperados do gabarito dentro do motor.
 5. Regressão: round-trip Decimal/string; CNPJ e documento com zeros; mudança de regras após snapshot; retry após commit; navegação durante processamento; todos os erros de validação no mesmo envelope.
@@ -265,6 +280,9 @@ O bloco abaixo é JSON válido e autocontido. Os `$ref` são referências intern
   "/lotes/{lote_id}/arquivos": {"get":{"operationId":"listarArquivosLote","summary":"Listar arquivos em ordem de manifesto","description":"","tags":["lotes"],"parameters":[{"name":"lote_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":100,"default":50}},{"name":"cursor","in":"query","required":false,"schema":{"type":"string","minLength":1,"maxLength":4096}}],"responses":{"200":{"description":"Sucesso.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"},"description":"Identificador de correlação da requisição atual."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArquivosPageResponse"}}}},"400":{"description":"Requisição ou cursor inválido.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"404":{"description":"Recurso ou versão não encontrado.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"422":{"description":"Falha de validação do contrato.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"500":{"description":"Erro inesperado.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"503":{"description":"Infraestrutura indisponível; observar Retry-After quando presente.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}}}}},
   "/lotes/{lote_id}/pendencias": {"get":{"operationId":"listarPendenciasLote","summary":"Listar bloqueios com ação requerida","description":"","tags":["lotes"],"parameters":[{"name":"lote_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":100,"default":50}},{"name":"cursor","in":"query","required":false,"schema":{"type":"string","minLength":1,"maxLength":4096}}],"responses":{"200":{"description":"Sucesso.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"},"description":"Identificador de correlação da requisição atual."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/PendenciasPageResponse"}}}},"400":{"description":"Requisição ou cursor inválido.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"404":{"description":"Recurso ou versão não encontrado.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"422":{"description":"Falha de validação do contrato.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"500":{"description":"Erro inesperado.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"503":{"description":"Infraestrutura indisponível; observar Retry-After quando presente.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}}}}},
   "/lotes/{lote_id}/resumos-fundos": {"get":{"operationId":"listarResumosFundos","summary":"Consultar PL e resumo por fundo","description":"","tags":["lotes"],"parameters":[{"name":"lote_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":100,"default":50}},{"name":"cursor","in":"query","required":false,"schema":{"type":"string","minLength":1,"maxLength":4096}}],"responses":{"200":{"description":"Sucesso.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"},"description":"Identificador de correlação da requisição atual."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ResumosFundosPageResponse"}}}},"400":{"description":"Requisição ou cursor inválido.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"404":{"description":"Recurso ou versão não encontrado.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"422":{"description":"Falha de validação do contrato.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"500":{"description":"Erro inesperado.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"503":{"description":"Infraestrutura indisponível; observar Retry-After quando presente.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}}}}},
+  "/lotes/{lote_id}/cedentes": {"get":{"operationId":"listarCedentesLote","summary":"Listar cedentes com notas processadas no lote","description":"Ordem por nome e documento. busca compara substring do nome ou prefixo do CNPJ. Documentos fora do padrão de 14 dígitos não aparecem.","tags":["lotes"],"parameters":[{"name":"lote_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":100,"default":50}},{"name":"cursor","in":"query","required":false,"schema":{"type":"string","minLength":1,"maxLength":4096}},{"name":"busca","in":"query","required":false,"schema":{"type":"string","minLength":1,"maxLength":120}}],"responses":{"200":{"description":"Sucesso.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"},"description":"Identificador de correlação da requisição atual."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/CedentesPageResponse"}}}},"400":{"description":"Requisição ou cursor inválido.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"404":{"description":"Recurso ou versão não encontrado.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"422":{"description":"Falha de validação do contrato.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"500":{"description":"Erro inesperado.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"503":{"description":"Infraestrutura indisponível; observar Retry-After quando presente.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}}}}},
+  "/lotes/{lote_id}/cedentes/{documento}/painel": {"get":{"operationId":"consultarPainelCedente","summary":"Valores, motivos, vencimentos e sacados de um cedente","description":"Sem autenticação no MVP: qualquer cliente pode consultar qualquer cedente.","tags":["lotes"],"parameters":[{"name":"lote_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"documento","in":"path","required":true,"schema":{"type":"string","pattern":"^[0-9]{14}$"}},{"name":"fundo_id","in":"query","required":false,"schema":{"type":"string","format":"uuid"}}],"responses":{"200":{"description":"Sucesso.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"},"description":"Identificador de correlação da requisição atual."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/PainelCedenteResponse"}}}},"404":{"description":"Recurso ou versão não encontrado.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"422":{"description":"Falha de validação do contrato.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"500":{"description":"Erro inesperado.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"503":{"description":"Infraestrutura indisponível; observar Retry-After quando presente.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}}}}},
+  "/lotes/{lote_id}/cedentes/{documento}/notas": {"get":{"operationId":"listarNotasCedente","summary":"Consultar as notas de um cedente por cursor","description":"Filtros combinados com AND, na ordem dos arquivos e das linhas. motivo só combina com situacao=RECUSADA ou ausente (422).","tags":["lotes"],"parameters":[{"name":"lote_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"documento","in":"path","required":true,"schema":{"type":"string","pattern":"^[0-9]{14}$"}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":100,"default":50}},{"name":"cursor","in":"query","required":false,"schema":{"type":"string","minLength":1,"maxLength":4096}},{"name":"fundo_id","in":"query","required":false,"schema":{"type":"string","format":"uuid"}},{"name":"situacao","in":"query","required":false,"schema":{"$ref":"#/components/schemas/SituacaoNota"}},{"name":"motivo","in":"query","required":false,"schema":{"$ref":"#/components/schemas/CodigoRecusa"}}],"responses":{"200":{"description":"Sucesso.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"},"description":"Identificador de correlação da requisição atual."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/NotasCedentePageResponse"}}}},"400":{"description":"Requisição ou cursor inválido.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"404":{"description":"Recurso ou versão não encontrado.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"422":{"description":"Falha de validação do contrato.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"500":{"description":"Erro inesperado.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"503":{"description":"Infraestrutura indisponível; observar Retry-After quando presente.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}}}}},
   "/arquivos/{arquivo_id}": {"get":{"operationId":"consultarArquivo","summary":"Consultar estado de um arquivo","description":"","tags":["arquivos"],"parameters":[{"name":"arquivo_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}}],"responses":{"200":{"description":"Sucesso.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"},"description":"Identificador de correlação da requisição atual."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ArquivoDTO"}}}},"404":{"description":"Recurso ou versão não encontrado.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"422":{"description":"Falha de validação do contrato.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"500":{"description":"Erro inesperado.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"503":{"description":"Infraestrutura indisponível; observar Retry-After quando presente.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}}}}},
   "/arquivos/{arquivo_id}/resultados": {"get":{"operationId":"listarResultados","summary":"Consultar resultados e diagnósticos por cursor","description":"Filtros combinados com AND. motivo seleciona barramentos. tipo=ERRO_DADOS com status/motivo é inválido (422); APROVADO com motivo também. Cursor não pode ser reutilizado com outro arquivo, filtros ou limit.","tags":["arquivos"],"parameters":[{"name":"arquivo_id","in":"path","required":true,"schema":{"type":"string","format":"uuid"}},{"name":"limit","in":"query","required":false,"schema":{"type":"integer","minimum":1,"maximum":100,"default":50}},{"name":"cursor","in":"query","required":false,"schema":{"type":"string","minLength":1,"maxLength":4096}},{"name":"status","in":"query","required":false,"schema":{"$ref":"#/components/schemas/StatusNota"}},{"name":"motivo","in":"query","required":false,"schema":{"$ref":"#/components/schemas/CodigoRecusa"}},{"name":"tipo","in":"query","required":false,"schema":{"type":"string","enum":["ANALISE","ERRO_DADOS"]}}],"responses":{"200":{"description":"Sucesso.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"},"description":"Identificador de correlação da requisição atual."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ResultadosPageResponse"}}}},"400":{"description":"Requisição ou cursor inválido.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"404":{"description":"Recurso ou versão não encontrado.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"422":{"description":"Falha de validação do contrato.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"500":{"description":"Erro inesperado.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}},"503":{"description":"Infraestrutura indisponível; observar Retry-After quando presente.","headers":{"X-Request-Id":{"schema":{"type":"string","format":"uuid"}},"Retry-After":{"schema":{"type":"integer","minimum":0},"description":"Segundos; somente quando retry automático for apropriado."}},"content":{"application/json":{"schema":{"$ref":"#/components/schemas/ErroResponse"}}}}}}}
 },
@@ -332,16 +350,30 @@ O bloco abaixo é JSON válido e autocontido. Os `$ref` são referências intern
   "ResultadoBarradoDTO": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"lote_id":{"type":"string","format":"uuid"},"arquivo_id":{"type":"string","format":"uuid"},"sequencia":{"type":"integer","minimum":1},"linha":{"type":"integer","minimum":2},"dados_originais":{"$ref":"#/components/schemas/DadosOriginaisTituloDTO"},"tipo":{"type":"string","enum":["ANALISE"]},"status":{"type":"string","enum":["BARRADO"]},"titulo":{"$ref":"#/components/schemas/TituloNormalizadoDTO"},"motivos":{"type":"array","items":{"$ref":"#/components/schemas/MotivoDTO"},"minItems":1},"erros_dados":{"type":"array","items":{"$ref":"#/components/schemas/ErroDadoDTO"},"maxItems":0},"desconto":{"type":"string","enum":["0.00"]},"valor_liquido":{"type":"string","enum":["0.00"]}},"required":["id","lote_id","arquivo_id","sequencia","linha","dados_originais","tipo","status","titulo","motivos","erros_dados","desconto","valor_liquido"]},
   "ResultadoErroDadosDTO": {"type":"object","additionalProperties":false,"properties":{"id":{"type":"string","format":"uuid"},"lote_id":{"type":"string","format":"uuid"},"arquivo_id":{"type":"string","format":"uuid"},"sequencia":{"type":"integer","minimum":1},"linha":{"type":"integer","minimum":2},"dados_originais":{"$ref":"#/components/schemas/DadosOriginaisTituloDTO"},"tipo":{"type":"string","enum":["ERRO_DADOS"]},"status":{"type":"null"},"titulo":{"type":"null"},"motivos":{"type":"array","items":{"$ref":"#/components/schemas/MotivoDTO"},"maxItems":0},"erros_dados":{"type":"array","items":{"$ref":"#/components/schemas/ErroDadoDTO"},"minItems":1},"desconto":{"type":"string","enum":["0.00"]},"valor_liquido":{"type":"string","enum":["0.00"]}},"required":["id","lote_id","arquivo_id","sequencia","linha","dados_originais","tipo","status","titulo","motivos","erros_dados","desconto","valor_liquido"],"description":"Diagnóstico de parsing; não é um novo status financeiro nem um novo código de recusa FIDC. Usar dados_originais na interface."},
   "ResultadoDTO": {"oneOf":[{"$ref":"#/components/schemas/ResultadoAprovadoDTO"},{"$ref":"#/components/schemas/ResultadoBarradoDTO"},{"$ref":"#/components/schemas/ResultadoErroDadosDTO"}]},
+  "SituacaoNota": {"type":"string","description":"Situação da nota para o cedente. AGUARDANDO_REGRAS: o fundo ainda não tem regras; a nota não foi recusada nem analisada.","enum":["APROVADA","RECUSADA","AGUARDANDO_REGRAS","DADOS_INVALIDOS"]},
+  "GrupoNotasDTO": {"type":"object","additionalProperties":false,"properties":{"quantidade":{"type":"integer","minimum":0},"nominal":{"$ref":"#/components/schemas/Dinheiro"}},"required":["quantidade","nominal"]},
+  "CedenteDTO": {"type":"object","additionalProperties":false,"properties":{"documento":{"type":"string","pattern":"^[0-9]{14}$"},"nome":{"type":"string"},"notas":{"type":"integer","minimum":1}},"required":["documento","nome","notas"],"description":"Cedente identificado pelo CNPJ de 14 dígitos nas notas já processadas do lote."},
+  "ResumoCedenteDTO": {"type":"object","additionalProperties":false,"properties":{"definitivo":{"type":"boolean"},"enviadas":{"$ref":"#/components/schemas/GrupoNotasDTO"},"aprovadas":{"$ref":"#/components/schemas/GrupoNotasDTO"},"recusadas":{"$ref":"#/components/schemas/GrupoNotasDTO"},"aguardando_regras":{"$ref":"#/components/schemas/GrupoNotasDTO"},"dados_invalidos":{"$ref":"#/components/schemas/GrupoNotasDTO"},"total_desconto":{"$ref":"#/components/schemas/Dinheiro"},"total_liquido":{"$ref":"#/components/schemas/Dinheiro"},"taxa_aprovacao":{"anyOf":[{"$ref":"#/components/schemas/DecimalNaoNegativo"},{"type":"null"}],"description":"Percentual de notas aprovadas entre as decididas (aprovadas + recusadas); null sem decisões."}},"required":["definitivo","enviadas","aprovadas","recusadas","aguardando_regras","dados_invalidos","total_desconto","total_liquido","taxa_aprovacao"],"description":"enviadas soma as quatro situações das notas já processadas. definitivo=false enquanto o lote não terminar."},
+  "FundoCedenteDTO": {"type":"object","additionalProperties":false,"properties":{"fundo":{"$ref":"#/components/schemas/FundoDTO"},"enviadas":{"$ref":"#/components/schemas/GrupoNotasDTO"},"aprovadas":{"$ref":"#/components/schemas/GrupoNotasDTO"},"recusadas":{"$ref":"#/components/schemas/GrupoNotasDTO"},"aguardando_regras":{"$ref":"#/components/schemas/GrupoNotasDTO"},"dados_invalidos":{"$ref":"#/components/schemas/GrupoNotasDTO"},"total_desconto":{"$ref":"#/components/schemas/Dinheiro"},"total_liquido":{"$ref":"#/components/schemas/Dinheiro"},"taxa_aprovacao":{"anyOf":[{"$ref":"#/components/schemas/DecimalNaoNegativo"},{"type":"null"}],"description":"Percentual de notas aprovadas entre as decididas (aprovadas + recusadas); null sem decisões."}},"required":["fundo","enviadas","aprovadas","recusadas","aguardando_regras","dados_invalidos","total_desconto","total_liquido","taxa_aprovacao"]},
+  "MotivoCedenteDTO": {"type":"object","additionalProperties":false,"properties":{"codigo":{"$ref":"#/components/schemas/CodigoRecusa"},"quantidade":{"type":"integer","minimum":1},"nominal":{"$ref":"#/components/schemas/Dinheiro"},"percentual_recusado":{"anyOf":[{"$ref":"#/components/schemas/DecimalNaoNegativo"},{"type":"null"}],"description":"Participação no nominal recusado."}},"required":["codigo","quantidade","nominal","percentual_recusado"],"description":"Uma nota pode ter vários motivos; a soma dos motivos pode superar o total recusado."},
+  "VencimentoCedenteDTO": {"type":"object","additionalProperties":false,"properties":{"mes":{"type":"string","pattern":"^[0-9]{4}-(0[1-9]|1[0-2])$","examples":["2026-10"]},"quantidade":{"type":"integer","minimum":0},"nominal":{"$ref":"#/components/schemas/Dinheiro"},"percentual_aprovado":{"anyOf":[{"$ref":"#/components/schemas/DecimalNaoNegativo"},{"type":"null"}],"description":"Participação no nominal aprovado."}},"required":["mes","quantidade","nominal","percentual_aprovado"],"description":"Notas aprovadas por mês de vencimento original. Meses intermediários sem notas vêm zerados, exceto em intervalos maiores que 24 meses."},
+  "SacadoCedenteDTO": {"type":"object","additionalProperties":false,"properties":{"raiz_cnpj":{"type":"string","pattern":"^[0-9]{8}$"},"nome":{"type":"string"},"enviadas":{"$ref":"#/components/schemas/GrupoNotasDTO"},"aprovadas":{"$ref":"#/components/schemas/GrupoNotasDTO"},"percentual_aprovado":{"anyOf":[{"$ref":"#/components/schemas/DecimalNaoNegativo"},{"type":"null"}],"description":"Participação no nominal aprovado do cedente."},"recusadas_concentracao":{"$ref":"#/components/schemas/GrupoNotasDTO"}},"required":["raiz_cnpj","nome","enviadas","aprovadas","percentual_aprovado","recusadas_concentracao"],"description":"Somente notas deste cedente; não informa a exposição total do sacado no fundo."},
+  "PainelCedenteResponse": {"type":"object","additionalProperties":false,"properties":{"lote_id":{"type":"string","format":"uuid"},"lote_nome":{"type":"string"},"lote_status":{"$ref":"#/components/schemas/StatusLote"},"cedente":{"$ref":"#/components/schemas/CedenteDTO"},"fundo_id":{"anyOf":[{"type":"string","format":"uuid"},{"type":"null"}]},"resumo":{"$ref":"#/components/schemas/ResumoCedenteDTO"},"fundos":{"type":"array","items":{"$ref":"#/components/schemas/FundoCedenteDTO"}},"motivos":{"type":"array","items":{"$ref":"#/components/schemas/MotivoCedenteDTO"}},"vencimentos":{"type":"array","items":{"$ref":"#/components/schemas/VencimentoCedenteDTO"}},"sacados":{"type":"array","items":{"$ref":"#/components/schemas/SacadoCedenteDTO"},"maxItems":10},"total_sacados":{"type":"integer","minimum":0}},"required":["lote_id","lote_nome","lote_status","cedente","fundo_id","resumo","fundos","motivos","vencimentos","sacados","total_sacados"],"description":"Painel de um cedente em um lote. fundo_id filtra tudo, exceto fundos. sacados traz os dez maiores por nominal enviado; total_sacados conta todos."},
   "PaginacaoQuery": {"type":"object","additionalProperties":false,"properties":{"limit":{"type":"integer","minimum":1,"maximum":100,"default":50},"cursor":{"type":"string","minLength":1,"maxLength":4096}},"required":[]},
   "ListarFundosQuery": {"type":"object","additionalProperties":false,"properties":{"limit":{"type":"integer","minimum":1,"maximum":100,"default":50},"cursor":{"type":"string","minLength":1,"maxLength":4096},"busca":{"type":"string","minLength":1,"maxLength":120},"configurado":{"type":"boolean"}},"required":[]},
   "ListarLotesQuery": {"type":"object","additionalProperties":false,"properties":{"limit":{"type":"integer","minimum":1,"maximum":100,"default":50},"cursor":{"type":"string","minLength":1,"maxLength":4096},"status":{"$ref":"#/components/schemas/StatusLote"}},"required":[]},
   "ConsultarRegrasQuery": {"type":"object","additionalProperties":false,"properties":{"versao":{"type":"string","format":"uuid"}},"required":[]},
   "ListarResultadosQuery": {"type":"object","additionalProperties":false,"properties":{"limit":{"type":"integer","minimum":1,"maximum":100,"default":50},"cursor":{"type":"string","minLength":1,"maxLength":4096},"status":{"$ref":"#/components/schemas/StatusNota"},"motivo":{"$ref":"#/components/schemas/CodigoRecusa"},"tipo":{"type":"string","enum":["ANALISE","ERRO_DADOS"]}},"required":[]},
+  "ListarCedentesQuery": {"type":"object","additionalProperties":false,"properties":{"limit":{"type":"integer","minimum":1,"maximum":100,"default":50},"cursor":{"type":"string","minLength":1,"maxLength":4096},"busca":{"type":"string","minLength":1,"maxLength":120}},"required":[]},
+  "PainelCedenteQuery": {"type":"object","additionalProperties":false,"properties":{"fundo_id":{"type":"string","format":"uuid"}},"required":[]},
+  "ListarNotasCedenteQuery": {"type":"object","additionalProperties":false,"properties":{"limit":{"type":"integer","minimum":1,"maximum":100,"default":50},"cursor":{"type":"string","minLength":1,"maxLength":4096},"fundo_id":{"type":"string","format":"uuid"},"situacao":{"$ref":"#/components/schemas/SituacaoNota"},"motivo":{"$ref":"#/components/schemas/CodigoRecusa"}},"required":[]},
   "FundosPageResponse": {"type":"object","additionalProperties":false,"properties":{"itens":{"type":"array","items":{"$ref":"#/components/schemas/FundoDTO"},"maxItems":100},"proximo_cursor":{"anyOf":[{"type":"string"},{"type":"null"}]},"limit":{"type":"integer","minimum":1,"maximum":100}},"required":["itens","proximo_cursor","limit"]},
   "LotesPageResponse": {"type":"object","additionalProperties":false,"properties":{"itens":{"type":"array","items":{"$ref":"#/components/schemas/LoteResumoDTO"},"maxItems":100},"proximo_cursor":{"anyOf":[{"type":"string"},{"type":"null"}]},"limit":{"type":"integer","minimum":1,"maximum":100}},"required":["itens","proximo_cursor","limit"]},
   "ArquivosPageResponse": {"type":"object","additionalProperties":false,"properties":{"itens":{"type":"array","items":{"$ref":"#/components/schemas/ArquivoDTO"},"maxItems":100},"proximo_cursor":{"anyOf":[{"type":"string"},{"type":"null"}]},"limit":{"type":"integer","minimum":1,"maximum":100}},"required":["itens","proximo_cursor","limit"]},
   "PendenciasPageResponse": {"type":"object","additionalProperties":false,"properties":{"itens":{"type":"array","items":{"$ref":"#/components/schemas/PendenciaDTO"},"maxItems":100},"proximo_cursor":{"anyOf":[{"type":"string"},{"type":"null"}]},"limit":{"type":"integer","minimum":1,"maximum":100}},"required":["itens","proximo_cursor","limit"]},
   "ResumosFundosPageResponse": {"type":"object","additionalProperties":false,"properties":{"itens":{"type":"array","items":{"$ref":"#/components/schemas/ResumoFundoDTO"},"maxItems":100},"proximo_cursor":{"anyOf":[{"type":"string"},{"type":"null"}]},"limit":{"type":"integer","minimum":1,"maximum":100}},"required":["itens","proximo_cursor","limit"]},
+  "CedentesPageResponse": {"type":"object","additionalProperties":false,"properties":{"itens":{"type":"array","items":{"$ref":"#/components/schemas/CedenteDTO"},"maxItems":100},"proximo_cursor":{"anyOf":[{"type":"string"},{"type":"null"}]},"limit":{"type":"integer","minimum":1,"maximum":100}},"required":["itens","proximo_cursor","limit"]},
+  "NotasCedentePageResponse": {"type":"object","additionalProperties":false,"properties":{"itens":{"type":"array","items":{"$ref":"#/components/schemas/ResultadoDTO"},"maxItems":100},"proximo_cursor":{"anyOf":[{"type":"string"},{"type":"null"}]},"limit":{"type":"integer","minimum":1,"maximum":100}},"required":["itens","proximo_cursor","limit"]},
   "ResultadosPageResponse": {"type":"object","additionalProperties":false,"properties":{"itens":{"type":"array","items":{"$ref":"#/components/schemas/ResultadoDTO"},"maxItems":100},"proximo_cursor":{"anyOf":[{"type":"string"},{"type":"null"}]},"limit":{"type":"integer","minimum":1,"maximum":100},"snapshot_ate_sequencia":{"type":"integer","minimum":0},"arquivo_finalizado":{"type":"boolean"}},"required":["itens","proximo_cursor","limit","snapshot_ate_sequencia","arquivo_finalizado"],"description":"Cursor fixa teto de sequência e filtros. Refazer primeira página para incluir resultados mais recentes. Não fornece total filtrado nem salto arbitrário de página."}
 }}
 }
@@ -418,16 +450,30 @@ Há uma entrada por schema do contrato, incluindo tipos escalares, enums, objeto
   "ResultadoBarradoDTO": {"id":"00000000-0000-4000-8000-000000000021","lote_id":"00000000-0000-4000-8000-000000000012","arquivo_id":"00000000-0000-4000-8000-000000000011","sequencia":2,"linha":3,"dados_originais":{"NOME_FUNDO":"ANTECIPE FIDC","DOC_FUNDO":"92234400000180","NOME_CEDENTE":"Cedente de exemplo","DOC_CEDENTE":"10062050000157","NOME_SACADO":"Sacado de exemplo","DOC_SACADO":"22144961000102","NU_DOCUMENTO":"000351153","TIPO_RECEBIVEL":"Duplicata","VALOR_NOMINAL":"10000,00","DATA_VENCIMENTO_ORIGINAL":"31/10/2026","DATA_AQUISICAO":"01/10/2026"},"tipo":"ANALISE","status":"BARRADO","titulo":{"fundo_id":"00000000-0000-4000-8000-000000000001","nome_fundo":"ANTECIPE FIDC","doc_fundo":"92234400000180","nome_cedente":"Cedente de exemplo","doc_cedente":"10062050000157","raiz_cedente":"10062050","nome_sacado":"Sacado de exemplo","doc_sacado":"22144961000102","raiz_sacado":"22144961","nu_documento":"000351153","tipo_recebivel":"Duplicata","valor_nominal":"10000.00","data_aquisicao":"2026-10-01","data_vencimento_original":"2026-10-31","prazo_dias":30},"motivos":[{"codigo":"NOTA_DUPLICADA","mensagem":"Título já aprovado para este cedente, sacado e documento.","valor_observado":"000351153","limite_aplicado":null}],"erros_dados":[],"desconto":"0.00","valor_liquido":"0.00"},
   "ResultadoErroDadosDTO": {"id":"00000000-0000-4000-8000-000000000022","lote_id":"00000000-0000-4000-8000-000000000012","arquivo_id":"00000000-0000-4000-8000-000000000011","sequencia":3,"linha":4,"dados_originais":{"NOME_FUNDO":"ANTECIPE FIDC","DOC_FUNDO":"92234400000180","NOME_CEDENTE":"Cedente de exemplo","DOC_CEDENTE":"10062050000157","NOME_SACADO":"Sacado de exemplo","DOC_SACADO":"22144961000102","NU_DOCUMENTO":"000351153","TIPO_RECEBIVEL":"Duplicata","VALOR_NOMINAL":"10000,00","DATA_VENCIMENTO_ORIGINAL":"31/10/2026","DATA_AQUISICAO":"31/02/2026"},"tipo":"ERRO_DADOS","status":null,"titulo":null,"motivos":[],"erros_dados":[{"campo":"DATA_AQUISICAO","codigo":"DATA_INVALIDA","mensagem":"Data inexistente no calendário."}],"desconto":"0.00","valor_liquido":"0.00"},
   "ResultadoDTO": {"id":"00000000-0000-4000-8000-000000000020","lote_id":"00000000-0000-4000-8000-000000000012","arquivo_id":"00000000-0000-4000-8000-000000000011","sequencia":1,"linha":2,"dados_originais":{"NOME_FUNDO":"ANTECIPE FIDC","DOC_FUNDO":"92234400000180","NOME_CEDENTE":"Cedente de exemplo","DOC_CEDENTE":"10062050000157","NOME_SACADO":"Sacado de exemplo","DOC_SACADO":"22144961000102","NU_DOCUMENTO":"000351153","TIPO_RECEBIVEL":"Duplicata","VALOR_NOMINAL":"10000,00","DATA_VENCIMENTO_ORIGINAL":"31/10/2026","DATA_AQUISICAO":"01/10/2026"},"tipo":"ANALISE","status":"APROVADO","titulo":{"fundo_id":"00000000-0000-4000-8000-000000000001","nome_fundo":"ANTECIPE FIDC","doc_fundo":"92234400000180","nome_cedente":"Cedente de exemplo","doc_cedente":"10062050000157","raiz_cedente":"10062050","nome_sacado":"Sacado de exemplo","doc_sacado":"22144961000102","raiz_sacado":"22144961","nu_documento":"000351153","tipo_recebivel":"Duplicata","valor_nominal":"10000.00","data_aquisicao":"2026-10-01","data_vencimento_original":"2026-10-31","prazo_dias":30},"motivos":[],"erros_dados":[],"desconto":"200.00","valor_liquido":"9800.00"},
+  "SituacaoNota": "APROVADA",
+  "GrupoNotasDTO": {"quantidade":0,"nominal":"2278.08"},
+  "CedenteDTO": {"documento":"92234400000180","nome":"exemplo","notas":1},
+  "ResumoCedenteDTO": {"definitivo":false,"enviadas":{"quantidade":0,"nominal":"2278.08"},"aprovadas":{"quantidade":0,"nominal":"2278.08"},"recusadas":{"quantidade":0,"nominal":"2278.08"},"aguardando_regras":{"quantidade":0,"nominal":"2278.08"},"dados_invalidos":{"quantidade":0,"nominal":"2278.08"},"total_desconto":"2278.08","total_liquido":"2278.08","taxa_aprovacao":"2.0"},
+  "FundoCedenteDTO": {"fundo":{"id":"00000000-0000-4000-8000-000000000001","nome":"ANTECIPE FIDC","cnpj":"92234400000180","configurado":true,"versao_regras_atual":"00000000-0000-4000-8000-000000000002"},"enviadas":{"quantidade":0,"nominal":"2278.08"},"aprovadas":{"quantidade":0,"nominal":"2278.08"},"recusadas":{"quantidade":0,"nominal":"2278.08"},"aguardando_regras":{"quantidade":0,"nominal":"2278.08"},"dados_invalidos":{"quantidade":0,"nominal":"2278.08"},"total_desconto":"2278.08","total_liquido":"2278.08","taxa_aprovacao":"2.0"},
+  "MotivoCedenteDTO": {"codigo":"NOTA_DUPLICADA","quantidade":1,"nominal":"2278.08","percentual_recusado":"2.0"},
+  "VencimentoCedenteDTO": {"mes":"2026-10","quantidade":0,"nominal":"2278.08","percentual_aprovado":"2.0"},
+  "SacadoCedenteDTO": {"raiz_cnpj":"92234400","nome":"exemplo","enviadas":{"quantidade":0,"nominal":"2278.08"},"aprovadas":{"quantidade":0,"nominal":"2278.08"},"percentual_aprovado":"2.0","recusadas_concentracao":{"quantidade":0,"nominal":"2278.08"}},
+  "PainelCedenteResponse": {"lote_id":"00000000-0000-4000-8000-000000000012","lote_nome":"Demonstração de contrato","lote_status":"CONCLUIDO_COM_ERROS","cedente":{"documento":"10062050000157","nome":"Cedente de exemplo","notas":3},"fundo_id":null,"resumo":{"definitivo":true,"enviadas":{"quantidade":3,"nominal":"30000.00"},"aprovadas":{"quantidade":1,"nominal":"10000.00"},"recusadas":{"quantidade":1,"nominal":"10000.00"},"aguardando_regras":{"quantidade":0,"nominal":"0.00"},"dados_invalidos":{"quantidade":1,"nominal":"10000.00"},"total_desconto":"200.00","total_liquido":"9800.00","taxa_aprovacao":"50.00"},"fundos":[{"fundo":{"id":"00000000-0000-4000-8000-000000000001","nome":"ANTECIPE FIDC","cnpj":"92234400000180","configurado":true,"versao_regras_atual":"00000000-0000-4000-8000-000000000002"},"enviadas":{"quantidade":3,"nominal":"30000.00"},"aprovadas":{"quantidade":1,"nominal":"10000.00"},"recusadas":{"quantidade":1,"nominal":"10000.00"},"aguardando_regras":{"quantidade":0,"nominal":"0.00"},"dados_invalidos":{"quantidade":1,"nominal":"10000.00"},"total_desconto":"200.00","total_liquido":"9800.00","taxa_aprovacao":"50.00"}],"motivos":[{"codigo":"NOTA_DUPLICADA","quantidade":1,"nominal":"10000.00","percentual_recusado":"100.00"}],"vencimentos":[{"mes":"2026-10","quantidade":1,"nominal":"10000.00","percentual_aprovado":"100.00"}],"sacados":[{"raiz_cnpj":"22144961","nome":"Sacado de exemplo","enviadas":{"quantidade":3,"nominal":"30000.00"},"aprovadas":{"quantidade":1,"nominal":"10000.00"},"percentual_aprovado":"100.00","recusadas_concentracao":{"quantidade":0,"nominal":"0.00"}}],"total_sacados":1},
   "PaginacaoQuery": {"limit":50},
   "ListarFundosQuery": {"limit":50},
   "ListarLotesQuery": {"limit":50},
   "ConsultarRegrasQuery": {},
   "ListarResultadosQuery": {"limit":50},
+  "ListarCedentesQuery": {"limit":50},
+  "PainelCedenteQuery": {},
+  "ListarNotasCedenteQuery": {"limit":50},
   "FundosPageResponse": {"itens":[{"id":"00000000-0000-4000-8000-000000000001","nome":"ANTECIPE FIDC","cnpj":"92234400000180","configurado":true,"versao_regras_atual":"00000000-0000-4000-8000-000000000002"}],"proximo_cursor":null,"limit":50},
   "LotesPageResponse": {"itens":[{"id":"00000000-0000-4000-8000-000000000012","nome":"Demonstração de contrato","status":"RECEBENDO","criado_em":"2026-10-24T18:00:00Z","atualizado_em":"2026-10-24T18:00:00Z","arquivos_total":1,"linhas_processadas":0,"total_liquido":"0.00"}],"proximo_cursor":null,"limit":50},
   "ArquivosPageResponse": {"itens":[{"id":"00000000-0000-4000-8000-000000000011","lote_id":"00000000-0000-4000-8000-000000000012","client_id":"00000000-0000-4000-8000-000000000010","nome":"exemplo.csv","formato":"CSV","tamanho_bytes":1024,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","ordem":0,"aba":null,"bytes_recebidos":0,"status":"AGUARDANDO_UPLOAD","linhas_total":null,"linhas_processadas":0,"aprovadas":0,"barradas":0,"erros_dados":0,"recebido_em":null,"concluido_em":null,"erro":null}],"proximo_cursor":null,"limit":50},
   "PendenciasPageResponse": {"itens":[{"codigo":"FUNDO_SEM_REGRAS","mensagem":"Configure as regras deste fundo antes de analisar o lote.","fundo":{"id":"00000000-0000-4000-8000-000000000030","nome":"FUNDO DE INVESTIMENTO EM DIREITOS CREDITÓRIOS SAFIRA VAREJO RESPONSABILIDADE LIMITADA","cnpj":"32482084000133","configurado":false,"versao_regras_atual":null},"arquivo_id":null,"linha":null,"campo":null,"acao":"CONFIGURAR_FUNDO"}],"proximo_cursor":null,"limit":50},
   "ResumosFundosPageResponse": {"itens":[{"fundo":{"id":"00000000-0000-4000-8000-000000000001","nome":"ANTECIPE FIDC","cnpj":"92234400000180","configurado":true,"versao_regras_atual":"00000000-0000-4000-8000-000000000002"},"versao_regras_utilizada":null,"pl":"0.00","limite_sacado":null,"limite_cedente":null,"resumo":{"definitivo":false,"total_nominal":"0.00","total_nominal_aprovado":"0.00","total_nominal_barrado":"0.00","total_nominal_erro_dados":"0.00","total_desconto":"0.00","total_liquido":"0.00","aprovadas":0,"barradas":0,"erros_dados":0}}],"proximo_cursor":null,"limit":50},
+  "CedentesPageResponse": {"itens":[{"documento":"10062050000157","nome":"Cedente de exemplo","notas":3}],"proximo_cursor":null,"limit":50},
+  "NotasCedentePageResponse": {"itens":[{"id":"00000000-0000-4000-8000-000000000020","lote_id":"00000000-0000-4000-8000-000000000012","arquivo_id":"00000000-0000-4000-8000-000000000011","sequencia":1,"linha":2,"dados_originais":{"NOME_FUNDO":"ANTECIPE FIDC","DOC_FUNDO":"92234400000180","NOME_CEDENTE":"Cedente de exemplo","DOC_CEDENTE":"10062050000157","NOME_SACADO":"Sacado de exemplo","DOC_SACADO":"22144961000102","NU_DOCUMENTO":"000351153","TIPO_RECEBIVEL":"Duplicata","VALOR_NOMINAL":"10000,00","DATA_VENCIMENTO_ORIGINAL":"31/10/2026","DATA_AQUISICAO":"01/10/2026"},"tipo":"ANALISE","status":"APROVADO","titulo":{"fundo_id":"00000000-0000-4000-8000-000000000001","nome_fundo":"ANTECIPE FIDC","doc_fundo":"92234400000180","nome_cedente":"Cedente de exemplo","doc_cedente":"10062050000157","raiz_cedente":"10062050","nome_sacado":"Sacado de exemplo","doc_sacado":"22144961000102","raiz_sacado":"22144961","nu_documento":"000351153","tipo_recebivel":"Duplicata","valor_nominal":"10000.00","data_aquisicao":"2026-10-01","data_vencimento_original":"2026-10-31","prazo_dias":30},"motivos":[],"erros_dados":[],"desconto":"200.00","valor_liquido":"9800.00"},{"id":"00000000-0000-4000-8000-000000000021","lote_id":"00000000-0000-4000-8000-000000000012","arquivo_id":"00000000-0000-4000-8000-000000000011","sequencia":2,"linha":3,"dados_originais":{"NOME_FUNDO":"ANTECIPE FIDC","DOC_FUNDO":"92234400000180","NOME_CEDENTE":"Cedente de exemplo","DOC_CEDENTE":"10062050000157","NOME_SACADO":"Sacado de exemplo","DOC_SACADO":"22144961000102","NU_DOCUMENTO":"000351153","TIPO_RECEBIVEL":"Duplicata","VALOR_NOMINAL":"10000,00","DATA_VENCIMENTO_ORIGINAL":"31/10/2026","DATA_AQUISICAO":"01/10/2026"},"tipo":"ANALISE","status":"BARRADO","titulo":{"fundo_id":"00000000-0000-4000-8000-000000000001","nome_fundo":"ANTECIPE FIDC","doc_fundo":"92234400000180","nome_cedente":"Cedente de exemplo","doc_cedente":"10062050000157","raiz_cedente":"10062050","nome_sacado":"Sacado de exemplo","doc_sacado":"22144961000102","raiz_sacado":"22144961","nu_documento":"000351153","tipo_recebivel":"Duplicata","valor_nominal":"10000.00","data_aquisicao":"2026-10-01","data_vencimento_original":"2026-10-31","prazo_dias":30},"motivos":[{"codigo":"NOTA_DUPLICADA","mensagem":"Título já aprovado para este cedente, sacado e documento.","valor_observado":"000351153","limite_aplicado":null}],"erros_dados":[],"desconto":"0.00","valor_liquido":"0.00"},{"id":"00000000-0000-4000-8000-000000000022","lote_id":"00000000-0000-4000-8000-000000000012","arquivo_id":"00000000-0000-4000-8000-000000000011","sequencia":3,"linha":4,"dados_originais":{"NOME_FUNDO":"ANTECIPE FIDC","DOC_FUNDO":"92234400000180","NOME_CEDENTE":"Cedente de exemplo","DOC_CEDENTE":"10062050000157","NOME_SACADO":"Sacado de exemplo","DOC_SACADO":"22144961000102","NU_DOCUMENTO":"000351153","TIPO_RECEBIVEL":"Duplicata","VALOR_NOMINAL":"10000,00","DATA_VENCIMENTO_ORIGINAL":"31/10/2026","DATA_AQUISICAO":"31/02/2026"},"tipo":"ERRO_DADOS","status":null,"titulo":null,"motivos":[],"erros_dados":[{"campo":"DATA_AQUISICAO","codigo":"DATA_INVALIDA","mensagem":"Data inexistente no calendário."}],"desconto":"0.00","valor_liquido":"0.00"}],"proximo_cursor":null,"limit":50},
   "ResultadosPageResponse": {"itens":[{"id":"00000000-0000-4000-8000-000000000020","lote_id":"00000000-0000-4000-8000-000000000012","arquivo_id":"00000000-0000-4000-8000-000000000011","sequencia":1,"linha":2,"dados_originais":{"NOME_FUNDO":"ANTECIPE FIDC","DOC_FUNDO":"92234400000180","NOME_CEDENTE":"Cedente de exemplo","DOC_CEDENTE":"10062050000157","NOME_SACADO":"Sacado de exemplo","DOC_SACADO":"22144961000102","NU_DOCUMENTO":"000351153","TIPO_RECEBIVEL":"Duplicata","VALOR_NOMINAL":"10000,00","DATA_VENCIMENTO_ORIGINAL":"31/10/2026","DATA_AQUISICAO":"01/10/2026"},"tipo":"ANALISE","status":"APROVADO","titulo":{"fundo_id":"00000000-0000-4000-8000-000000000001","nome_fundo":"ANTECIPE FIDC","doc_fundo":"92234400000180","nome_cedente":"Cedente de exemplo","doc_cedente":"10062050000157","raiz_cedente":"10062050","nome_sacado":"Sacado de exemplo","doc_sacado":"22144961000102","raiz_sacado":"22144961","nu_documento":"000351153","tipo_recebivel":"Duplicata","valor_nominal":"10000.00","data_aquisicao":"2026-10-01","data_vencimento_original":"2026-10-31","prazo_dias":30},"motivos":[],"erros_dados":[],"desconto":"200.00","valor_liquido":"9800.00"},{"id":"00000000-0000-4000-8000-000000000021","lote_id":"00000000-0000-4000-8000-000000000012","arquivo_id":"00000000-0000-4000-8000-000000000011","sequencia":2,"linha":3,"dados_originais":{"NOME_FUNDO":"ANTECIPE FIDC","DOC_FUNDO":"92234400000180","NOME_CEDENTE":"Cedente de exemplo","DOC_CEDENTE":"10062050000157","NOME_SACADO":"Sacado de exemplo","DOC_SACADO":"22144961000102","NU_DOCUMENTO":"000351153","TIPO_RECEBIVEL":"Duplicata","VALOR_NOMINAL":"10000,00","DATA_VENCIMENTO_ORIGINAL":"31/10/2026","DATA_AQUISICAO":"01/10/2026"},"tipo":"ANALISE","status":"BARRADO","titulo":{"fundo_id":"00000000-0000-4000-8000-000000000001","nome_fundo":"ANTECIPE FIDC","doc_fundo":"92234400000180","nome_cedente":"Cedente de exemplo","doc_cedente":"10062050000157","raiz_cedente":"10062050","nome_sacado":"Sacado de exemplo","doc_sacado":"22144961000102","raiz_sacado":"22144961","nu_documento":"000351153","tipo_recebivel":"Duplicata","valor_nominal":"10000.00","data_aquisicao":"2026-10-01","data_vencimento_original":"2026-10-31","prazo_dias":30},"motivos":[{"codigo":"NOTA_DUPLICADA","mensagem":"Título já aprovado para este cedente, sacado e documento.","valor_observado":"000351153","limite_aplicado":null}],"erros_dados":[],"desconto":"0.00","valor_liquido":"0.00"},{"id":"00000000-0000-4000-8000-000000000022","lote_id":"00000000-0000-4000-8000-000000000012","arquivo_id":"00000000-0000-4000-8000-000000000011","sequencia":3,"linha":4,"dados_originais":{"NOME_FUNDO":"ANTECIPE FIDC","DOC_FUNDO":"92234400000180","NOME_CEDENTE":"Cedente de exemplo","DOC_CEDENTE":"10062050000157","NOME_SACADO":"Sacado de exemplo","DOC_SACADO":"22144961000102","NU_DOCUMENTO":"000351153","TIPO_RECEBIVEL":"Duplicata","VALOR_NOMINAL":"10000,00","DATA_VENCIMENTO_ORIGINAL":"31/10/2026","DATA_AQUISICAO":"31/02/2026"},"tipo":"ERRO_DADOS","status":null,"titulo":null,"motivos":[],"erros_dados":[{"campo":"DATA_AQUISICAO","codigo":"DATA_INVALIDA","mensagem":"Data inexistente no calendário."}],"desconto":"0.00","valor_liquido":"0.00"}],"proximo_cursor":null,"limit":50,"snapshot_ate_sequencia":3,"arquivo_finalizado":true}
 }
 ```
@@ -992,6 +1038,268 @@ Estes cenários complementam os exemplos por DTO. O arquivo/hash fictício não 
         "sha256": "522ba08c9685a48d2c2a5b20bfde0773f58bb15b095e03cf605b44c224ca6916",
         "quantidade_cnpjs": 3041,
         "importado_em": "2026-10-24T18:00:00Z"
+      }
+    },
+    {
+      "nome": "cedentes",
+      "schema": "CedentesPageResponse",
+      "valor": {
+        "itens": [
+          {
+            "documento": "10062050000157",
+            "nome": "Cedente de exemplo",
+            "notas": 3
+          }
+        ],
+        "proximo_cursor": null,
+        "limit": 50
+      }
+    },
+    {
+      "nome": "painel_cedente",
+      "schema": "PainelCedenteResponse",
+      "valor": {
+        "lote_id": "00000000-0000-4000-8000-000000000012",
+        "lote_nome": "Demonstração de contrato",
+        "lote_status": "CONCLUIDO_COM_ERROS",
+        "cedente": {
+          "documento": "10062050000157",
+          "nome": "Cedente de exemplo",
+          "notas": 3
+        },
+        "fundo_id": null,
+        "resumo": {
+          "definitivo": true,
+          "enviadas": {
+            "quantidade": 3,
+            "nominal": "30000.00"
+          },
+          "aprovadas": {
+            "quantidade": 1,
+            "nominal": "10000.00"
+          },
+          "recusadas": {
+            "quantidade": 1,
+            "nominal": "10000.00"
+          },
+          "aguardando_regras": {
+            "quantidade": 0,
+            "nominal": "0.00"
+          },
+          "dados_invalidos": {
+            "quantidade": 1,
+            "nominal": "10000.00"
+          },
+          "total_desconto": "200.00",
+          "total_liquido": "9800.00",
+          "taxa_aprovacao": "50.00"
+        },
+        "fundos": [
+          {
+            "fundo": {
+              "id": "00000000-0000-4000-8000-000000000001",
+              "nome": "ANTECIPE FIDC",
+              "cnpj": "92234400000180",
+              "configurado": true,
+              "versao_regras_atual": "00000000-0000-4000-8000-000000000002"
+            },
+            "enviadas": {
+              "quantidade": 3,
+              "nominal": "30000.00"
+            },
+            "aprovadas": {
+              "quantidade": 1,
+              "nominal": "10000.00"
+            },
+            "recusadas": {
+              "quantidade": 1,
+              "nominal": "10000.00"
+            },
+            "aguardando_regras": {
+              "quantidade": 0,
+              "nominal": "0.00"
+            },
+            "dados_invalidos": {
+              "quantidade": 1,
+              "nominal": "10000.00"
+            },
+            "total_desconto": "200.00",
+            "total_liquido": "9800.00",
+            "taxa_aprovacao": "50.00"
+          }
+        ],
+        "motivos": [
+          {
+            "codigo": "NOTA_DUPLICADA",
+            "quantidade": 1,
+            "nominal": "10000.00",
+            "percentual_recusado": "100.00"
+          }
+        ],
+        "vencimentos": [
+          {
+            "mes": "2026-10",
+            "quantidade": 1,
+            "nominal": "10000.00",
+            "percentual_aprovado": "100.00"
+          }
+        ],
+        "sacados": [
+          {
+            "raiz_cnpj": "22144961",
+            "nome": "Sacado de exemplo",
+            "enviadas": {
+              "quantidade": 3,
+              "nominal": "30000.00"
+            },
+            "aprovadas": {
+              "quantidade": 1,
+              "nominal": "10000.00"
+            },
+            "percentual_aprovado": "100.00",
+            "recusadas_concentracao": {
+              "quantidade": 0,
+              "nominal": "0.00"
+            }
+          }
+        ],
+        "total_sacados": 1
+      }
+    },
+    {
+      "nome": "notas_cedente",
+      "schema": "NotasCedentePageResponse",
+      "valor": {
+        "itens": [
+          {
+            "id": "00000000-0000-4000-8000-000000000020",
+            "lote_id": "00000000-0000-4000-8000-000000000012",
+            "arquivo_id": "00000000-0000-4000-8000-000000000011",
+            "sequencia": 1,
+            "linha": 2,
+            "dados_originais": {
+              "NOME_FUNDO": "ANTECIPE FIDC",
+              "DOC_FUNDO": "92234400000180",
+              "NOME_CEDENTE": "Cedente de exemplo",
+              "DOC_CEDENTE": "10062050000157",
+              "NOME_SACADO": "Sacado de exemplo",
+              "DOC_SACADO": "22144961000102",
+              "NU_DOCUMENTO": "000351153",
+              "TIPO_RECEBIVEL": "Duplicata",
+              "VALOR_NOMINAL": "10000,00",
+              "DATA_VENCIMENTO_ORIGINAL": "31/10/2026",
+              "DATA_AQUISICAO": "01/10/2026"
+            },
+            "tipo": "ANALISE",
+            "status": "APROVADO",
+            "titulo": {
+              "fundo_id": "00000000-0000-4000-8000-000000000001",
+              "nome_fundo": "ANTECIPE FIDC",
+              "doc_fundo": "92234400000180",
+              "nome_cedente": "Cedente de exemplo",
+              "doc_cedente": "10062050000157",
+              "raiz_cedente": "10062050",
+              "nome_sacado": "Sacado de exemplo",
+              "doc_sacado": "22144961000102",
+              "raiz_sacado": "22144961",
+              "nu_documento": "000351153",
+              "tipo_recebivel": "Duplicata",
+              "valor_nominal": "10000.00",
+              "data_aquisicao": "2026-10-01",
+              "data_vencimento_original": "2026-10-31",
+              "prazo_dias": 30
+            },
+            "motivos": [],
+            "erros_dados": [],
+            "desconto": "200.00",
+            "valor_liquido": "9800.00"
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000021",
+            "lote_id": "00000000-0000-4000-8000-000000000012",
+            "arquivo_id": "00000000-0000-4000-8000-000000000011",
+            "sequencia": 2,
+            "linha": 3,
+            "dados_originais": {
+              "NOME_FUNDO": "ANTECIPE FIDC",
+              "DOC_FUNDO": "92234400000180",
+              "NOME_CEDENTE": "Cedente de exemplo",
+              "DOC_CEDENTE": "10062050000157",
+              "NOME_SACADO": "Sacado de exemplo",
+              "DOC_SACADO": "22144961000102",
+              "NU_DOCUMENTO": "000351153",
+              "TIPO_RECEBIVEL": "Duplicata",
+              "VALOR_NOMINAL": "10000,00",
+              "DATA_VENCIMENTO_ORIGINAL": "31/10/2026",
+              "DATA_AQUISICAO": "01/10/2026"
+            },
+            "tipo": "ANALISE",
+            "status": "BARRADO",
+            "titulo": {
+              "fundo_id": "00000000-0000-4000-8000-000000000001",
+              "nome_fundo": "ANTECIPE FIDC",
+              "doc_fundo": "92234400000180",
+              "nome_cedente": "Cedente de exemplo",
+              "doc_cedente": "10062050000157",
+              "raiz_cedente": "10062050",
+              "nome_sacado": "Sacado de exemplo",
+              "doc_sacado": "22144961000102",
+              "raiz_sacado": "22144961",
+              "nu_documento": "000351153",
+              "tipo_recebivel": "Duplicata",
+              "valor_nominal": "10000.00",
+              "data_aquisicao": "2026-10-01",
+              "data_vencimento_original": "2026-10-31",
+              "prazo_dias": 30
+            },
+            "motivos": [
+              {
+                "codigo": "NOTA_DUPLICADA",
+                "mensagem": "Título já aprovado para este cedente, sacado e documento.",
+                "valor_observado": "000351153",
+                "limite_aplicado": null
+              }
+            ],
+            "erros_dados": [],
+            "desconto": "0.00",
+            "valor_liquido": "0.00"
+          },
+          {
+            "id": "00000000-0000-4000-8000-000000000022",
+            "lote_id": "00000000-0000-4000-8000-000000000012",
+            "arquivo_id": "00000000-0000-4000-8000-000000000011",
+            "sequencia": 3,
+            "linha": 4,
+            "dados_originais": {
+              "NOME_FUNDO": "ANTECIPE FIDC",
+              "DOC_FUNDO": "92234400000180",
+              "NOME_CEDENTE": "Cedente de exemplo",
+              "DOC_CEDENTE": "10062050000157",
+              "NOME_SACADO": "Sacado de exemplo",
+              "DOC_SACADO": "22144961000102",
+              "NU_DOCUMENTO": "000351153",
+              "TIPO_RECEBIVEL": "Duplicata",
+              "VALOR_NOMINAL": "10000,00",
+              "DATA_VENCIMENTO_ORIGINAL": "31/10/2026",
+              "DATA_AQUISICAO": "31/02/2026"
+            },
+            "tipo": "ERRO_DADOS",
+            "status": null,
+            "titulo": null,
+            "motivos": [],
+            "erros_dados": [
+              {
+                "campo": "DATA_AQUISICAO",
+                "codigo": "DATA_INVALIDA",
+                "mensagem": "Data inexistente no calendário."
+              }
+            ],
+            "desconto": "0.00",
+            "valor_liquido": "0.00"
+          }
+        ],
+        "proximo_cursor": null,
+        "limit": 50
       }
     }
   ]

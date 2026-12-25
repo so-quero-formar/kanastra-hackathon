@@ -11,6 +11,16 @@ export function money(value: string | null | undefined) {
   const [whole, decimal = "00"] = value.split(".");
   return `${whole.startsWith("-") ? "-" : ""}R$ ${whole.replace("-", "").replace(/\B(?=(\d{3})+(?!\d))/g, ".")},${decimal.padEnd(2, "0")}`;
 }
+export const cnpj = (v: string) =>
+  v.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
+/** Formats a decimal string from the API; display only. */
+export const percent = (v: string | null | undefined) =>
+  v == null ? "—" : `${v.replace(/\.?0+$/, "").replace(".", ",") || "0"}%`;
+export const count = (n: number, one: string, many: string) =>
+  `${n.toLocaleString("pt-BR")} ${n === 1 ? one : many}`;
+const months = "jan fev mar abr mai jun jul ago set out nov dez".split(" ");
+export const monthLabel = (v: string) =>
+  `${months[Number(v.slice(5)) - 1]}/${v.slice(2, 4)}`;
 export const dateTime = (v: string) =>
   new Intl.DateTimeFormat("pt-BR", {
     dateStyle: "short",

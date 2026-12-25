@@ -3,6 +3,7 @@ from sqlalchemy import select, func, tuple_, cast, Text, or_, ColumnElement
 from antecipe.adapters.schema import funds, rules, lots, files, pending, contexts, results
 from antecipe.adapters.views import require, fund_dto, file_dto, lot_dto, instant, financial
 from antecipe.adapters.cursor import Cursor
+from antecipe.adapters.seller_queries import seller_dashboard, seller_notes, seller_page
 from antecipe.domain.entities import normalize_document
 from antecipe.domain.config import Configuration
 from antecipe.domain.pricing import money
@@ -59,6 +60,12 @@ class Queries:
         with self.engine.connect() as c:
             if operation == "listarResultados":
                 return self.result_page(c, paths["arquivo_id"], q)
+            if operation == "listarCedentesLote":
+                return seller_page(self, c, paths["lote_id"], q)
+            if operation == "consultarPainelCedente":
+                return seller_dashboard(c, paths["lote_id"], paths["documento"], q)
+            if operation == "listarNotasCedente":
+                return seller_notes(self, c, paths["lote_id"], paths["documento"], q)
             if operation == "consultarLote":
                 return lot_dto(c, require(c, lots, paths["lote_id"]))
             if operation == "consultarArquivo":

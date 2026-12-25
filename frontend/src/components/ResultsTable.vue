@@ -2,11 +2,18 @@
 import { ref, watch, computed, onUnmounted } from "vue";
 import { api, type DTO } from "../api/client";
 import { useCursor } from "../composables/useCursor";
-import { money, label } from "../utils";
-import { isTerminal, resultMessage, refusalLabels } from "../analysisStatus";
+import { money } from "../utils";
+import {
+  isTerminal,
+  missingRules,
+  resultMessage,
+  resultStatus,
+  refusalLabels,
+} from "../analysisStatus";
 import StatusBadge from "./StatusBadge.vue";
 import ErrorNotice from "./ErrorNotice.vue";
 import CursorNav from "./CursorNav.vue";
+import ResultDetailDialog from "./ResultDetailDialog.vue";
 import contract from "../../contracts/openapi.json";
 const props = defineProps<{
     arquivoId: string;
@@ -138,9 +145,6 @@ const reasons = contract.components.schemas.CodigoRecusa.enum.map((value) => ({
   label: refusalLabels[value as DTO<"CodigoRecusa">],
   value,
 }));
-function missingRules(result: DTO<"ResultadoDTO">) {
-  return result.erros_dados.some((e) => e.codigo === "FUNDO_SEM_REGRAS");
-}
 </script>
 <template>
   <div class="surface section-space">
@@ -235,13 +239,7 @@ function missingRules(result: DTO<"ResultadoDTO">) {
       </template>
       <template #body-cell-status="p">
         <q-td :props="p">
-          <StatusBadge
-            :status="
-              missingRules(p.row)
-                ? 'FUNDO_SEM_REGRAS'
-                : (p.row.status ?? 'ERRO_DADOS')
-            "
-          />
+          <StatusBadge :status="resultStatus(p.row)" />
         </q-td>
       </template>
       <template #body-cell-nominal="p">
@@ -297,71 +295,7 @@ function missingRules(result: DTO<"ResultadoDTO">) {
       @next="forward"
     />
   </div>
-  <q-dialog
-    :model-value="!!selected"
-    @update:model-value="selected = undefined"
-  >
-    <q-card v-if="selected" style="width: 680px; max-width: 95vw">
-      <q-card-section class="row items-center">
-        <h2>Detalhe do recebível</h2>
-        <q-space />
-        <q-btn
-          flat
-          round
-          icon="close"
-          v-close-popup
-          aria-label="Fechar detalhe"
-        />
-      </q-card-section>
-      <q-card-section>
-        <StatusBadge
-          :status="
-            missingRules(selected)
-              ? 'FUNDO_SEM_REGRAS'
-              : (selected.status ?? 'ERRO_DADOS')
-          "
-        />
-        <p class="q-mt-md">
-          Linha {{ selected.linha }} · sequência {{ selected.sequencia }}
-        </p>
-        <h3 v-if="selected.motivos.length">
-          Requisitos não atendidos ({{ selected.motivos.length }})
-        </h3>
-        <div v-for="m in selected.motivos" :key="m.codigo" class="q-mb-md">
-          <strong>{{ refusalLabels[m.codigo] }}</strong>
-          <p>{{ m.mensagem }}</p>
-          <small>
-            Observado: {{ m.valor_observado ?? "—" }} · Limite:
-            {{ m.limite_aplicado ?? "—" }}
-          </small>
-        </div>
-        <p
-          v-for="(e, i) in selected.erros_dados"
-          :key="i"
-          :class="{ 'text-negative': e.codigo === 'FUNDO_SEM_REGRAS' }"
-        >
-          {{ e.campo }}: {{ e.mensagem }}
-        </p>
-        <div class="detail-grid">
-          <div>
-            <dt>Desconto</dt>
-            <dd>{{ money(selected.desconto) }}</dd>
-          </div>
-          <div>
-            <dt>Valor líquido</dt>
-            <dd>{{ money(selected.valor_liquido) }}</dd>
-          </div>
-        </div>
-        <h3 class="q-mt-lg">Dados originais</h3>
-        <dl class="detail-grid">
-          <div v-for="(value, key) in selected.dados_originais" :key="key">
-            <dt>{{ label(key) }}</dt>
-            <dd>{{ value ?? "—" }}</dd>
-          </div>
-        </dl>
-      </q-card-section>
-    </q-card>
-  </q-dialog>
+  <ResultDetailDialog :result="selected" @close="selected = undefined" />
 </template>
 
 <style scoped>

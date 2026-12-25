@@ -3,6 +3,10 @@ export const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: "/", component: () => import("./pages/HistoryPage.vue") },
+    {
+      path: "/painel",
+      component: () => import("./pages/SellerDashboardPage.vue"),
+    },
     { path: "/novo", component: () => import("./pages/UploadPage.vue") },
     { path: "/lotes/:id", component: () => import("./pages/LotPage.vue") },
     { path: "/fundos", component: () => import("./pages/FundsPage.vue") },

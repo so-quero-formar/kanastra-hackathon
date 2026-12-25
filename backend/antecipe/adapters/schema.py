@@ -4,6 +4,7 @@ from sqlalchemy import (
     MetaData,
     Table,
     Column as C,
+    Computed,
     Text,
     Integer,
     BigInteger,
@@ -144,6 +145,12 @@ results = Table(
     C("discount", MONEY, nullable=False, server_default="0"),
     C("net", MONEY, nullable=False, server_default="0"),
     C("payload", JSONB, nullable=False),
+    # Normalized as domain.entities.normalize_document; also covers data-error rows.
+    C(
+        "seller",
+        Text,
+        Computed("translate(payload->'dados_originais'->>'DOC_CEDENTE', './- ', '')", persisted=True),
+    ),
     UniqueConstraint("file_id", "line"),
     UniqueConstraint("file_id", "sequence"),
     CheckConstraint(
@@ -151,6 +158,7 @@ results = Table(
     ),
 )
 Index("results_filter", results.c.file_id, results.c.status, results.c.sequence)
+Index("results_seller", results.c.lot_id, results.c.seller, results.c.fund_id)
 Index("results_type", results.c.file_id, results.c.type, results.c.sequence)
 reasons = Table(
     "reasons",
