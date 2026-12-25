@@ -125,6 +125,20 @@ export const api = {
     request<DTO<"ResumosFundosPageResponse">>(
       `/lotes/${id}/resumos-fundos` + query({ limit: 100, cursor }),
     ),
+  cedentes: (id: string, q: DTO<"ListarCedentesQuery"> = {}) =>
+    request<DTO<"CedentesPageResponse">>(`/lotes/${id}/cedentes` + query(q)),
+  painelCedente: (id: string, documento: string, fundo_id?: string) =>
+    request<DTO<"PainelCedenteResponse">>(
+      `/lotes/${id}/cedentes/${documento}/painel` + query({ fundo_id }),
+    ),
+  notasCedente: (
+    id: string,
+    documento: string,
+    q: DTO<"ListarNotasCedenteQuery">,
+  ) =>
+    request<DTO<"NotasCedentePageResponse">>(
+      `/lotes/${id}/cedentes/${documento}/notas` + query(q),
+    ),
   resultados: (id: string, q: DTO<"ListarResultadosQuery">) =>
     request<DTO<"ResultadosPageResponse">>(
       `/arquivos/${id}/resultados` + query(q),

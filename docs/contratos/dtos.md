@@ -617,6 +617,114 @@ Diagnóstico de parsing; não é um novo status financeiro nem um novo código d
 ResultadoAprovadoDTO | ResultadoBarradoDTO | ResultadoErroDadosDTO
 ```
 
+## SituacaoNota
+
+Situação da nota para o cedente. AGUARDANDO_REGRAS: o fundo ainda não tem regras; a nota não foi recusada nem analisada.
+
+```typescript
+"APROVADA" | "RECUSADA" | "AGUARDANDO_REGRAS" | "DADOS_INVALIDOS"
+```
+
+## GrupoNotasDTO
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `quantidade` | `number` | sim | — |
+| `nominal` | `Dinheiro` | sim | — |
+
+## CedenteDTO
+
+Cedente identificado pelo CNPJ de 14 dígitos nas notas já processadas do lote.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `documento` | `string` | sim | — |
+| `nome` | `string` | sim | — |
+| `notas` | `number` | sim | — |
+
+## ResumoCedenteDTO
+
+enviadas soma as quatro situações das notas já processadas. definitivo=false enquanto o lote não terminar.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `definitivo` | `boolean` | sim | — |
+| `enviadas` | `GrupoNotasDTO` | sim | — |
+| `aprovadas` | `GrupoNotasDTO` | sim | — |
+| `recusadas` | `GrupoNotasDTO` | sim | — |
+| `aguardando_regras` | `GrupoNotasDTO` | sim | — |
+| `dados_invalidos` | `GrupoNotasDTO` | sim | — |
+| `total_desconto` | `Dinheiro` | sim | — |
+| `total_liquido` | `Dinheiro` | sim | — |
+| `taxa_aprovacao` | `DecimalNaoNegativo \| null` | sim | Percentual de notas aprovadas entre as decididas (aprovadas + recusadas); null sem decisões. |
+
+## FundoCedenteDTO
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `fundo` | `FundoDTO` | sim | — |
+| `enviadas` | `GrupoNotasDTO` | sim | — |
+| `aprovadas` | `GrupoNotasDTO` | sim | — |
+| `recusadas` | `GrupoNotasDTO` | sim | — |
+| `aguardando_regras` | `GrupoNotasDTO` | sim | — |
+| `dados_invalidos` | `GrupoNotasDTO` | sim | — |
+| `total_desconto` | `Dinheiro` | sim | — |
+| `total_liquido` | `Dinheiro` | sim | — |
+| `taxa_aprovacao` | `DecimalNaoNegativo \| null` | sim | Percentual de notas aprovadas entre as decididas (aprovadas + recusadas); null sem decisões. |
+
+## MotivoCedenteDTO
+
+Uma nota pode ter vários motivos; a soma dos motivos pode superar o total recusado.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `codigo` | `CodigoRecusa` | sim | — |
+| `quantidade` | `number` | sim | — |
+| `nominal` | `Dinheiro` | sim | — |
+| `percentual_recusado` | `DecimalNaoNegativo \| null` | sim | Participação no nominal recusado. |
+
+## VencimentoCedenteDTO
+
+Notas aprovadas por mês de vencimento original. Meses intermediários sem notas vêm zerados, exceto em intervalos maiores que 24 meses.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `mes` | `string` | sim | — |
+| `quantidade` | `number` | sim | — |
+| `nominal` | `Dinheiro` | sim | — |
+| `percentual_aprovado` | `DecimalNaoNegativo \| null` | sim | Participação no nominal aprovado. |
+
+## SacadoCedenteDTO
+
+Somente notas deste cedente; não informa a exposição total do sacado no fundo.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `raiz_cnpj` | `string` | sim | — |
+| `nome` | `string` | sim | — |
+| `enviadas` | `GrupoNotasDTO` | sim | — |
+| `aprovadas` | `GrupoNotasDTO` | sim | — |
+| `percentual_aprovado` | `DecimalNaoNegativo \| null` | sim | Participação no nominal aprovado do cedente. |
+| `recusadas_concentracao` | `GrupoNotasDTO` | sim | — |
+
+## PainelCedenteResponse
+
+Painel de um cedente em um lote. fundo_id filtra tudo, exceto fundos. sacados traz os dez maiores por nominal enviado; total_sacados conta todos.
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `lote_id` | `string` | sim | — |
+| `lote_nome` | `string` | sim | — |
+| `lote_status` | `StatusLote` | sim | — |
+| `cedente` | `CedenteDTO` | sim | — |
+| `fundo_id` | `string \| null` | sim | — |
+| `resumo` | `ResumoCedenteDTO` | sim | — |
+| `fundos` | `Array<FundoCedenteDTO>` | sim | — |
+| `motivos` | `Array<MotivoCedenteDTO>` | sim | — |
+| `vencimentos` | `Array<VencimentoCedenteDTO>` | sim | — |
+| `sacados` | `Array<SacadoCedenteDTO>` | sim | — |
+| `total_sacados` | `number` | sim | — |
+
 ## PaginacaoQuery
 
 | Campo | Tipo | Obrigatório | Descrição |
@@ -657,6 +765,30 @@ ResultadoAprovadoDTO | ResultadoBarradoDTO | ResultadoErroDadosDTO
 | `motivo` | `CodigoRecusa` | não | — |
 | `tipo` | `"ANALISE" \| "ERRO_DADOS"` | não | — |
 
+## ListarCedentesQuery
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `limit` | `number` | não | — |
+| `cursor` | `string` | não | — |
+| `busca` | `string` | não | — |
+
+## PainelCedenteQuery
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `fundo_id` | `string` | não | — |
+
+## ListarNotasCedenteQuery
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `limit` | `number` | não | — |
+| `cursor` | `string` | não | — |
+| `fundo_id` | `string` | não | — |
+| `situacao` | `SituacaoNota` | não | — |
+| `motivo` | `CodigoRecusa` | não | — |
+
 ## FundosPageResponse
 
 | Campo | Tipo | Obrigatório | Descrição |
@@ -694,6 +826,22 @@ ResultadoAprovadoDTO | ResultadoBarradoDTO | ResultadoErroDadosDTO
 | Campo | Tipo | Obrigatório | Descrição |
 |---|---|---|---|
 | `itens` | `Array<ResumoFundoDTO>` | sim | — |
+| `proximo_cursor` | `string \| null` | sim | — |
+| `limit` | `number` | sim | — |
+
+## CedentesPageResponse
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `itens` | `Array<CedenteDTO>` | sim | — |
+| `proximo_cursor` | `string \| null` | sim | — |
+| `limit` | `number` | sim | — |
+
+## NotasCedentePageResponse
+
+| Campo | Tipo | Obrigatório | Descrição |
+|---|---|---|---|
+| `itens` | `Array<ResultadoDTO>` | sim | — |
 | `proximo_cursor` | `string \| null` | sim | — |
 | `limit` | `number` | sim | — |
 

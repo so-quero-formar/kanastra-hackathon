@@ -118,13 +118,29 @@ obj("ResultadoBarradoDTO", {**common_result, "tipo": text(enum=["ANALISE"]), "st
 obj("ResultadoErroDadosDTO", {**common_result, "tipo": text(enum=["ERRO_DADOS"]), "status": {"type": "null"}, "titulo": {"type": "null"}, "motivos": array(ref("MotivoDTO"), maxItems=0), "erros_dados": array(ref("ErroDadoDTO"), minItems=1), "desconto": text(enum=["0.00"]), "valor_liquido": text(enum=["0.00"])}, description="Diagnóstico de parsing; não é um novo status financeiro nem um novo código de recusa FIDC. Usar dados_originais na interface.")
 S["ResultadoDTO"] = {"oneOf": [ref("ResultadoAprovadoDTO"), ref("ResultadoBarradoDTO"), ref("ResultadoErroDadosDTO")]}
 
+PERCENT = nullable(DECIMAL)
+enum("SituacaoNota", ["APROVADA", "RECUSADA", "AGUARDANDO_REGRAS", "DADOS_INVALIDOS"], description="Situação da nota para o cedente. AGUARDANDO_REGRAS: o fundo ainda não tem regras; a nota não foi recusada nem analisada.")
+obj("GrupoNotasDTO", {"quantidade": integer(), "nominal": MONEY})
+group = ref("GrupoNotasDTO")
+obj("CedenteDTO", {"documento": CNPJ, "nome": text(), "notas": integer(1)}, description="Cedente identificado pelo CNPJ de 14 dígitos nas notas já processadas do lote.")
+rate = {"taxa_aprovacao": {**PERCENT, "description": "Percentual de notas aprovadas entre as decididas (aprovadas + recusadas); null sem decisões."}}
+obj("ResumoCedenteDTO", {"definitivo": BOOL, "enviadas": group, "aprovadas": group, "recusadas": group, "aguardando_regras": group, "dados_invalidos": group, "total_desconto": MONEY, "total_liquido": MONEY, **rate}, description="enviadas soma as quatro situações das notas já processadas. definitivo=false enquanto o lote não terminar.")
+obj("FundoCedenteDTO", {"fundo": ref("FundoDTO"), "enviadas": group, "aprovadas": group, "recusadas": group, "aguardando_regras": group, "dados_invalidos": group, "total_desconto": MONEY, "total_liquido": MONEY, **rate})
+obj("MotivoCedenteDTO", {"codigo": ref("CodigoRecusa"), "quantidade": integer(1), "nominal": MONEY, "percentual_recusado": {**PERCENT, "description": "Participação no nominal recusado."}}, description="Uma nota pode ter vários motivos; a soma dos motivos pode superar o total recusado.")
+obj("VencimentoCedenteDTO", {"mes": text(pattern=r"^[0-9]{4}-(0[1-9]|1[0-2])$", examples=["2026-10"]), "quantidade": integer(), "nominal": MONEY, "percentual_aprovado": {**PERCENT, "description": "Participação no nominal aprovado."}}, description="Notas aprovadas por mês de vencimento original. Meses intermediários sem notas vêm zerados, exceto em intervalos maiores que 24 meses.")
+obj("SacadoCedenteDTO", {"raiz_cnpj": text(pattern=r"^[0-9]{8}$"), "nome": text(), "enviadas": group, "aprovadas": group, "percentual_aprovado": {**PERCENT, "description": "Participação no nominal aprovado do cedente."}, "recusadas_concentracao": group}, description="Somente notas deste cedente; não informa a exposição total do sacado no fundo.")
+obj("PainelCedenteResponse", {"lote_id": UUID, "lote_nome": text(), "lote_status": ref("StatusLote"), "cedente": ref("CedenteDTO"), "fundo_id": nullable(UUID), "resumo": ref("ResumoCedenteDTO"), "fundos": array(ref("FundoCedenteDTO")), "motivos": array(ref("MotivoCedenteDTO")), "vencimentos": array(ref("VencimentoCedenteDTO")), "sacados": array(ref("SacadoCedenteDTO"), maxItems=10), "total_sacados": integer()}, description="Painel de um cedente em um lote. fundo_id filtra tudo, exceto fundos. sacados traz os dez maiores por nominal enviado; total_sacados conta todos.")
+
 pagination = {"limit": integer(1, maximum=100, default=50), "cursor": text(minLength=1, maxLength=4096)}
 obj("PaginacaoQuery", pagination, required=[])
 obj("ListarFundosQuery", {**pagination, "busca": text(minLength=1, maxLength=120), "configurado": BOOL}, required=[])
 obj("ListarLotesQuery", {**pagination, "status": ref("StatusLote")}, required=[])
 obj("ConsultarRegrasQuery", {"versao": UUID}, required=[])
 obj("ListarResultadosQuery", {**pagination, "status": ref("StatusNota"), "motivo": ref("CodigoRecusa"), "tipo": text(enum=["ANALISE", "ERRO_DADOS"])}, required=[])
-for name, item in [("FundosPageResponse", "FundoDTO"), ("LotesPageResponse", "LoteResumoDTO"), ("ArquivosPageResponse", "ArquivoDTO"), ("PendenciasPageResponse", "PendenciaDTO"), ("ResumosFundosPageResponse", "ResumoFundoDTO")]:
+obj("ListarCedentesQuery", {**pagination, "busca": text(minLength=1, maxLength=120)}, required=[])
+obj("PainelCedenteQuery", {"fundo_id": UUID}, required=[])
+obj("ListarNotasCedenteQuery", {**pagination, "fundo_id": UUID, "situacao": ref("SituacaoNota"), "motivo": ref("CodigoRecusa")}, required=[])
+for name, item in [("FundosPageResponse", "FundoDTO"), ("LotesPageResponse", "LoteResumoDTO"), ("ArquivosPageResponse", "ArquivoDTO"), ("PendenciasPageResponse", "PendenciaDTO"), ("ResumosFundosPageResponse", "ResumoFundoDTO"), ("CedentesPageResponse", "CedenteDTO"), ("NotasCedentePageResponse", "ResultadoDTO")]:
     obj(name, {"itens": array(ref(item), maxItems=100), "proximo_cursor": nullable(text()), "limit": integer(1, maximum=100)})
 obj("ResultadosPageResponse", {"itens": array(ref("ResultadoDTO"), maxItems=100), "proximo_cursor": nullable(text()), "limit": integer(1, maximum=100), "snapshot_ate_sequencia": integer(), "arquivo_finalizado": BOOL}, description="Cursor fixa teto de sequência e filtros. Refazer primeira página para incluir resultados mais recentes. Não fornece total filtrado nem salto arbitrário de página.")
 
@@ -136,7 +152,7 @@ def endpoint(path, method, operation, response, status=200, request=None, query=
     parameters = []
     for component in path.split("/"):
         if component.startswith("{"):
-            parameters.append({"name": component[1:-1], "in": "path", "required": True, "schema": UUID})
+            parameters.append({"name": component[1:-1], "in": "path", "required": True, "schema": CNPJ if component == "{documento}" else UUID})
     if query:
         for name, schema in S[query]["properties"].items():
             parameters.append({"name": name, "in": "query", "required": False, "schema": schema})
@@ -174,6 +190,9 @@ endpoint("/lotes/{lote_id}/processamento", "post", "solicitarProcessamento", "Pr
 endpoint("/lotes/{lote_id}/arquivos", "get", "listarArquivosLote", "ArquivosPageResponse", query="PaginacaoQuery", summary="Listar arquivos em ordem de manifesto", errors=(400, 404, 422, 500, 503))
 endpoint("/lotes/{lote_id}/pendencias", "get", "listarPendenciasLote", "PendenciasPageResponse", query="PaginacaoQuery", summary="Listar bloqueios com ação requerida", errors=(400, 404, 422, 500, 503))
 endpoint("/lotes/{lote_id}/resumos-fundos", "get", "listarResumosFundos", "ResumosFundosPageResponse", query="PaginacaoQuery", summary="Consultar PL e resumo por fundo", errors=(400, 404, 422, 500, 503))
+endpoint("/lotes/{lote_id}/cedentes", "get", "listarCedentesLote", "CedentesPageResponse", query="ListarCedentesQuery", summary="Listar cedentes com notas processadas no lote", description="Ordem por nome e documento. busca compara substring do nome ou prefixo do CNPJ. Documentos fora do padrão de 14 dígitos não aparecem.", errors=(400, 404, 422, 500, 503))
+endpoint("/lotes/{lote_id}/cedentes/{documento}/painel", "get", "consultarPainelCedente", "PainelCedenteResponse", query="PainelCedenteQuery", summary="Valores, motivos, vencimentos e sacados de um cedente", description="Sem autenticação no MVP: qualquer cliente pode consultar qualquer cedente.")
+endpoint("/lotes/{lote_id}/cedentes/{documento}/notas", "get", "listarNotasCedente", "NotasCedentePageResponse", query="ListarNotasCedenteQuery", summary="Consultar as notas de um cedente por cursor", description="Filtros combinados com AND, na ordem dos arquivos e das linhas. motivo só combina com situacao=RECUSADA ou ausente (422).", errors=(400, 404, 422, 500, 503))
 endpoint("/arquivos/{arquivo_id}", "get", "consultarArquivo", "ArquivoDTO", summary="Consultar estado de um arquivo")
 endpoint("/arquivos/{arquivo_id}/resultados", "get", "listarResultados", "ResultadosPageResponse", query="ListarResultadosQuery", summary="Consultar resultados e diagnósticos por cursor", description="Filtros combinados com AND. motivo seleciona barramentos. tipo=ERRO_DADOS com status/motivo é inválido (422); APROVADO com motivo também. Cursor não pode ser reutilizado com outro arquivo, filtros ou limit.", errors=(400, 404, 422, 500, 503))
 
@@ -233,6 +252,13 @@ def examples():
     data_error = {**approved, "id": uid(22), "sequencia": 3, "linha": 4, "dados_originais": {**original, "DATA_AQUISICAO": "31/02/2026"}, "tipo": "ERRO_DADOS", "status": None, "titulo": None, "erros_dados": [{"campo": "DATA_AQUISICAO", "codigo": "DATA_INVALIDA", "mensagem": "Data inexistente no calendário."}], "desconto": "0.00", "valor_liquido": "0.00"}
     pending_fund = {"id": uid(30), "nome": "FUNDO DE INVESTIMENTO EM DIREITOS CREDITÓRIOS SAFIRA VAREJO RESPONSABILIDADE LIMITADA", "cnpj": "32482084000133", "configurado": False, "versao_regras_atual": None}
     blocked = {**lot, "status": "BLOQUEADO", "iniciado_em": moment, "quantidade_pendencias": 1, "progresso": {**lot["progresso"], "fase": "INDEXACAO", "arquivos_recebidos": 1, "bytes_recebidos": 1024, "linhas_lidas_primeira_passagem": 3, "linhas_total": 3}, "acoes": {"pode_enviar_arquivos": False, "pode_iniciar": False, "pode_retomar": True, "precisa_corrigir_configuracao": True, "precisa_recriar_lote": False}}
+    one = {"quantidade": 1, "nominal": "10000.00"}
+    none = {"quantidade": 0, "nominal": "0.00"}
+    seller = {"documento": title["doc_cedente"], "nome": title["nome_cedente"], "notas": 3}
+    seller_totals = {"enviadas": {"quantidade": 3, "nominal": "30000.00"}, "aprovadas": one, "recusadas": one, "aguardando_regras": none, "dados_invalidos": one, "total_desconto": "200.00", "total_liquido": "9800.00", "taxa_aprovacao": "50.00"}
+    panel = {"lote_id": uid(12), "lote_nome": lot["nome"], "lote_status": "CONCLUIDO_COM_ERROS", "cedente": seller, "fundo_id": None, "resumo": {"definitivo": True, **seller_totals}, "fundos": [{"fundo": fund, **seller_totals}],
+             "motivos": [{"codigo": "NOTA_DUPLICADA", **one, "percentual_recusado": "100.00"}], "vencimentos": [{"mes": "2026-10", **one, "percentual_aprovado": "100.00"}],
+             "sacados": [{"raiz_cnpj": title["raiz_sacado"], "nome": title["nome_sacado"], "enviadas": seller_totals["enviadas"], "aprovadas": one, "percentual_aprovado": "100.00", "recusadas_concentracao": none}], "total_sacados": 1}
     values = [
         ("criar_lote", "CriarLoteRequest", {"nome": lot["nome"], "arquivos": [manifest]}),
         ("lote_criado", "CriarLoteResponse", {"lote": lot, "arquivos": [file]}),
@@ -247,6 +273,9 @@ def examples():
         ("erro_versao", "ErroResponse", {"request_id": uid(99), "erro": {"codigo": "VERSAO_REGRAS_CONFLITANTE", "mensagem": "As regras foram alteradas por outra operação. Recarregue a configuração.", "retry_permitido": False, "detalhes": [], "versao_atual": uid(3)}}),
         ("capacidades", "CapacidadesResponse", {"versao_contrato": "1.0.0", "autenticacao": "SEM_AUTENTICACAO_DEMO", "formatos": ["CSV", "XLSX"], "max_arquivos_lote": 100, "max_arquivos_batch": 3, "max_bytes_arquivo": 67108864, "max_bytes_batch": 67108864, "max_linhas_lote": 500000, "max_pagina": 100, "polling_intervalo_ms": 2000, "permite_exportacao": False, "permite_cancelamento": False}),
         ("cadastro_disponivel", "BaseCadastralStatusResponse", {"disponivel": True, "versao": uid(40), "sha256": "522ba08c9685a48d2c2a5b20bfde0773f58bb15b095e03cf605b44c224ca6916", "quantidade_cnpjs": 3041, "importado_em": moment}),
+        ("cedentes", "CedentesPageResponse", {"itens": [seller], "proximo_cursor": None, "limit": 50}),
+        ("painel_cedente", "PainelCedenteResponse", panel),
+        ("notas_cedente", "NotasCedentePageResponse", {"itens": [approved, barred, data_error], "proximo_cursor": None, "limit": 50}),
     ]
     return {"aviso": "Fixtures ilustrativas de cenários independentes, não execução do estoque; hash aaaa/arquivo de 1024 bytes são placeholders de contrato, não arquivo real.", "exemplos": [{"nome": name, "schema": name_schema, "valor": value} for name, name_schema, value in values]}
 

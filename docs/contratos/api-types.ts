@@ -452,6 +452,87 @@ export type ResultadoErroDadosDTO = {
 
 export type ResultadoDTO = ResultadoAprovadoDTO | ResultadoBarradoDTO | ResultadoErroDadosDTO;
 
+/** Situação da nota para o cedente. AGUARDANDO_REGRAS: o fundo ainda não tem regras; a nota não foi recusada nem analisada. */
+export type SituacaoNota = "APROVADA" | "RECUSADA" | "AGUARDANDO_REGRAS" | "DADOS_INVALIDOS";
+
+export type GrupoNotasDTO = {
+  "quantidade": number;
+  "nominal": Dinheiro;
+};
+
+/** Cedente identificado pelo CNPJ de 14 dígitos nas notas já processadas do lote. */
+export type CedenteDTO = {
+  "documento": string;
+  "nome": string;
+  "notas": number;
+};
+
+/** enviadas soma as quatro situações das notas já processadas. definitivo=false enquanto o lote não terminar. */
+export type ResumoCedenteDTO = {
+  "definitivo": boolean;
+  "enviadas": GrupoNotasDTO;
+  "aprovadas": GrupoNotasDTO;
+  "recusadas": GrupoNotasDTO;
+  "aguardando_regras": GrupoNotasDTO;
+  "dados_invalidos": GrupoNotasDTO;
+  "total_desconto": Dinheiro;
+  "total_liquido": Dinheiro;
+  "taxa_aprovacao": DecimalNaoNegativo | null;
+};
+
+export type FundoCedenteDTO = {
+  "fundo": FundoDTO;
+  "enviadas": GrupoNotasDTO;
+  "aprovadas": GrupoNotasDTO;
+  "recusadas": GrupoNotasDTO;
+  "aguardando_regras": GrupoNotasDTO;
+  "dados_invalidos": GrupoNotasDTO;
+  "total_desconto": Dinheiro;
+  "total_liquido": Dinheiro;
+  "taxa_aprovacao": DecimalNaoNegativo | null;
+};
+
+/** Uma nota pode ter vários motivos; a soma dos motivos pode superar o total recusado. */
+export type MotivoCedenteDTO = {
+  "codigo": CodigoRecusa;
+  "quantidade": number;
+  "nominal": Dinheiro;
+  "percentual_recusado": DecimalNaoNegativo | null;
+};
+
+/** Notas aprovadas por mês de vencimento original. Meses intermediários sem notas vêm zerados, exceto em intervalos maiores que 24 meses. */
+export type VencimentoCedenteDTO = {
+  "mes": string;
+  "quantidade": number;
+  "nominal": Dinheiro;
+  "percentual_aprovado": DecimalNaoNegativo | null;
+};
+
+/** Somente notas deste cedente; não informa a exposição total do sacado no fundo. */
+export type SacadoCedenteDTO = {
+  "raiz_cnpj": string;
+  "nome": string;
+  "enviadas": GrupoNotasDTO;
+  "aprovadas": GrupoNotasDTO;
+  "percentual_aprovado": DecimalNaoNegativo | null;
+  "recusadas_concentracao": GrupoNotasDTO;
+};
+
+/** Painel de um cedente em um lote. fundo_id filtra tudo, exceto fundos. sacados traz os dez maiores por nominal enviado; total_sacados conta todos. */
+export type PainelCedenteResponse = {
+  "lote_id": string;
+  "lote_nome": string;
+  "lote_status": StatusLote;
+  "cedente": CedenteDTO;
+  "fundo_id": string | null;
+  "resumo": ResumoCedenteDTO;
+  "fundos": Array<FundoCedenteDTO>;
+  "motivos": Array<MotivoCedenteDTO>;
+  "vencimentos": Array<VencimentoCedenteDTO>;
+  "sacados": Array<SacadoCedenteDTO>;
+  "total_sacados": number;
+};
+
 export type PaginacaoQuery = {
   "limit"?: number;
   "cursor"?: string;
@@ -482,6 +563,24 @@ export type ListarResultadosQuery = {
   "tipo"?: "ANALISE" | "ERRO_DADOS";
 };
 
+export type ListarCedentesQuery = {
+  "limit"?: number;
+  "cursor"?: string;
+  "busca"?: string;
+};
+
+export type PainelCedenteQuery = {
+  "fundo_id"?: string;
+};
+
+export type ListarNotasCedenteQuery = {
+  "limit"?: number;
+  "cursor"?: string;
+  "fundo_id"?: string;
+  "situacao"?: SituacaoNota;
+  "motivo"?: CodigoRecusa;
+};
+
 export type FundosPageResponse = {
   "itens": Array<FundoDTO>;
   "proximo_cursor": string | null;
@@ -508,6 +607,18 @@ export type PendenciasPageResponse = {
 
 export type ResumosFundosPageResponse = {
   "itens": Array<ResumoFundoDTO>;
+  "proximo_cursor": string | null;
+  "limit": number;
+};
+
+export type CedentesPageResponse = {
+  "itens": Array<CedenteDTO>;
+  "proximo_cursor": string | null;
+  "limit": number;
+};
+
+export type NotasCedentePageResponse = {
+  "itens": Array<ResultadoDTO>;
   "proximo_cursor": string | null;
   "limit": number;
 };

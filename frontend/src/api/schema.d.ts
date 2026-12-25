@@ -270,6 +270,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/lotes/{lote_id}/cedentes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Listar cedentes com notas processadas no lote
+         * @description Ordem por nome e documento. busca compara substring do nome ou prefixo do CNPJ. Documentos fora do padrão de 14 dígitos não aparecem.
+         */
+        get: operations["listarCedentesLote"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lotes/{lote_id}/cedentes/{documento}/painel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Valores, motivos, vencimentos e sacados de um cedente
+         * @description Sem autenticação no MVP: qualquer cliente pode consultar qualquer cedente.
+         */
+        get: operations["consultarPainelCedente"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/lotes/{lote_id}/cedentes/{documento}/notas": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Consultar as notas de um cedente por cursor
+         * @description Filtros combinados com AND, na ordem dos arquivos e das linhas. motivo só combina com situacao=RECUSADA ou ausente (422).
+         */
+        get: operations["listarNotasCedente"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/arquivos/{arquivo_id}": {
         parameters: {
             query?: never;
@@ -856,6 +916,88 @@ export interface components {
             valor_liquido: "0.00";
         };
         ResultadoDTO: components["schemas"]["ResultadoAprovadoDTO"] | components["schemas"]["ResultadoBarradoDTO"] | components["schemas"]["ResultadoErroDadosDTO"];
+        /**
+         * @description Situação da nota para o cedente. AGUARDANDO_REGRAS: o fundo ainda não tem regras; a nota não foi recusada nem analisada.
+         * @enum {string}
+         */
+        SituacaoNota: "APROVADA" | "RECUSADA" | "AGUARDANDO_REGRAS" | "DADOS_INVALIDOS";
+        GrupoNotasDTO: {
+            quantidade: number;
+            nominal: components["schemas"]["Dinheiro"];
+        };
+        /** @description Cedente identificado pelo CNPJ de 14 dígitos nas notas já processadas do lote. */
+        CedenteDTO: {
+            documento: string;
+            nome: string;
+            notas: number;
+        };
+        /** @description enviadas soma as quatro situações das notas já processadas. definitivo=false enquanto o lote não terminar. */
+        ResumoCedenteDTO: {
+            definitivo: boolean;
+            enviadas: components["schemas"]["GrupoNotasDTO"];
+            aprovadas: components["schemas"]["GrupoNotasDTO"];
+            recusadas: components["schemas"]["GrupoNotasDTO"];
+            aguardando_regras: components["schemas"]["GrupoNotasDTO"];
+            dados_invalidos: components["schemas"]["GrupoNotasDTO"];
+            total_desconto: components["schemas"]["Dinheiro"];
+            total_liquido: components["schemas"]["Dinheiro"];
+            /** @description Percentual de notas aprovadas entre as decididas (aprovadas + recusadas); null sem decisões. */
+            taxa_aprovacao: components["schemas"]["DecimalNaoNegativo"] | null;
+        };
+        FundoCedenteDTO: {
+            fundo: components["schemas"]["FundoDTO"];
+            enviadas: components["schemas"]["GrupoNotasDTO"];
+            aprovadas: components["schemas"]["GrupoNotasDTO"];
+            recusadas: components["schemas"]["GrupoNotasDTO"];
+            aguardando_regras: components["schemas"]["GrupoNotasDTO"];
+            dados_invalidos: components["schemas"]["GrupoNotasDTO"];
+            total_desconto: components["schemas"]["Dinheiro"];
+            total_liquido: components["schemas"]["Dinheiro"];
+            /** @description Percentual de notas aprovadas entre as decididas (aprovadas + recusadas); null sem decisões. */
+            taxa_aprovacao: components["schemas"]["DecimalNaoNegativo"] | null;
+        };
+        /** @description Uma nota pode ter vários motivos; a soma dos motivos pode superar o total recusado. */
+        MotivoCedenteDTO: {
+            codigo: components["schemas"]["CodigoRecusa"];
+            quantidade: number;
+            nominal: components["schemas"]["Dinheiro"];
+            /** @description Participação no nominal recusado. */
+            percentual_recusado: components["schemas"]["DecimalNaoNegativo"] | null;
+        };
+        /** @description Notas aprovadas por mês de vencimento original. Meses intermediários sem notas vêm zerados, exceto em intervalos maiores que 24 meses. */
+        VencimentoCedenteDTO: {
+            /** @example 2026-10 */
+            mes: string;
+            quantidade: number;
+            nominal: components["schemas"]["Dinheiro"];
+            /** @description Participação no nominal aprovado. */
+            percentual_aprovado: components["schemas"]["DecimalNaoNegativo"] | null;
+        };
+        /** @description Somente notas deste cedente; não informa a exposição total do sacado no fundo. */
+        SacadoCedenteDTO: {
+            raiz_cnpj: string;
+            nome: string;
+            enviadas: components["schemas"]["GrupoNotasDTO"];
+            aprovadas: components["schemas"]["GrupoNotasDTO"];
+            /** @description Participação no nominal aprovado do cedente. */
+            percentual_aprovado: components["schemas"]["DecimalNaoNegativo"] | null;
+            recusadas_concentracao: components["schemas"]["GrupoNotasDTO"];
+        };
+        /** @description Painel de um cedente em um lote. fundo_id filtra tudo, exceto fundos. sacados traz os dez maiores por nominal enviado; total_sacados conta todos. */
+        PainelCedenteResponse: {
+            /** Format: uuid */
+            lote_id: string;
+            lote_nome: string;
+            lote_status: components["schemas"]["StatusLote"];
+            cedente: components["schemas"]["CedenteDTO"];
+            fundo_id: string | null;
+            resumo: components["schemas"]["ResumoCedenteDTO"];
+            fundos: components["schemas"]["FundoCedenteDTO"][];
+            motivos: components["schemas"]["MotivoCedenteDTO"][];
+            vencimentos: components["schemas"]["VencimentoCedenteDTO"][];
+            sacados: components["schemas"]["SacadoCedenteDTO"][];
+            total_sacados: number;
+        };
         PaginacaoQuery: {
             /** @default 50 */
             limit?: number;
@@ -887,6 +1029,25 @@ export interface components {
             /** @enum {string} */
             tipo?: "ANALISE" | "ERRO_DADOS";
         };
+        ListarCedentesQuery: {
+            /** @default 50 */
+            limit?: number;
+            cursor?: string;
+            busca?: string;
+        };
+        PainelCedenteQuery: {
+            /** Format: uuid */
+            fundo_id?: string;
+        };
+        ListarNotasCedenteQuery: {
+            /** @default 50 */
+            limit?: number;
+            cursor?: string;
+            /** Format: uuid */
+            fundo_id?: string;
+            situacao?: components["schemas"]["SituacaoNota"];
+            motivo?: components["schemas"]["CodigoRecusa"];
+        };
         FundosPageResponse: {
             itens: components["schemas"]["FundoDTO"][];
             proximo_cursor: string | null;
@@ -909,6 +1070,16 @@ export interface components {
         };
         ResumosFundosPageResponse: {
             itens: components["schemas"]["ResumoFundoDTO"][];
+            proximo_cursor: string | null;
+            limit: number;
+        };
+        CedentesPageResponse: {
+            itens: components["schemas"]["CedenteDTO"][];
+            proximo_cursor: string | null;
+            limit: number;
+        };
+        NotasCedentePageResponse: {
+            itens: components["schemas"]["ResultadoDTO"][];
             proximo_cursor: string | null;
             limit: number;
         };
@@ -2213,6 +2384,260 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResumosFundosPageResponse"];
+                };
+            };
+            /** @description Requisição ou cursor inválido. */
+            400: {
+                headers: {
+                    "X-Request-Id"?: string;
+                    /** @description Segundos; somente quando retry automático for apropriado. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroResponse"];
+                };
+            };
+            /** @description Recurso ou versão não encontrado. */
+            404: {
+                headers: {
+                    "X-Request-Id"?: string;
+                    /** @description Segundos; somente quando retry automático for apropriado. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroResponse"];
+                };
+            };
+            /** @description Falha de validação do contrato. */
+            422: {
+                headers: {
+                    "X-Request-Id"?: string;
+                    /** @description Segundos; somente quando retry automático for apropriado. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroResponse"];
+                };
+            };
+            /** @description Erro inesperado. */
+            500: {
+                headers: {
+                    "X-Request-Id"?: string;
+                    /** @description Segundos; somente quando retry automático for apropriado. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroResponse"];
+                };
+            };
+            /** @description Infraestrutura indisponível; observar Retry-After quando presente. */
+            503: {
+                headers: {
+                    "X-Request-Id"?: string;
+                    /** @description Segundos; somente quando retry automático for apropriado. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroResponse"];
+                };
+            };
+        };
+    };
+    listarCedentesLote: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                busca?: string;
+            };
+            header?: never;
+            path: {
+                lote_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sucesso. */
+            200: {
+                headers: {
+                    /** @description Identificador de correlação da requisição atual. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CedentesPageResponse"];
+                };
+            };
+            /** @description Requisição ou cursor inválido. */
+            400: {
+                headers: {
+                    "X-Request-Id"?: string;
+                    /** @description Segundos; somente quando retry automático for apropriado. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroResponse"];
+                };
+            };
+            /** @description Recurso ou versão não encontrado. */
+            404: {
+                headers: {
+                    "X-Request-Id"?: string;
+                    /** @description Segundos; somente quando retry automático for apropriado. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroResponse"];
+                };
+            };
+            /** @description Falha de validação do contrato. */
+            422: {
+                headers: {
+                    "X-Request-Id"?: string;
+                    /** @description Segundos; somente quando retry automático for apropriado. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroResponse"];
+                };
+            };
+            /** @description Erro inesperado. */
+            500: {
+                headers: {
+                    "X-Request-Id"?: string;
+                    /** @description Segundos; somente quando retry automático for apropriado. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroResponse"];
+                };
+            };
+            /** @description Infraestrutura indisponível; observar Retry-After quando presente. */
+            503: {
+                headers: {
+                    "X-Request-Id"?: string;
+                    /** @description Segundos; somente quando retry automático for apropriado. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroResponse"];
+                };
+            };
+        };
+    };
+    consultarPainelCedente: {
+        parameters: {
+            query?: {
+                fundo_id?: string;
+            };
+            header?: never;
+            path: {
+                lote_id: string;
+                documento: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sucesso. */
+            200: {
+                headers: {
+                    /** @description Identificador de correlação da requisição atual. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PainelCedenteResponse"];
+                };
+            };
+            /** @description Recurso ou versão não encontrado. */
+            404: {
+                headers: {
+                    "X-Request-Id"?: string;
+                    /** @description Segundos; somente quando retry automático for apropriado. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroResponse"];
+                };
+            };
+            /** @description Falha de validação do contrato. */
+            422: {
+                headers: {
+                    "X-Request-Id"?: string;
+                    /** @description Segundos; somente quando retry automático for apropriado. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroResponse"];
+                };
+            };
+            /** @description Erro inesperado. */
+            500: {
+                headers: {
+                    "X-Request-Id"?: string;
+                    /** @description Segundos; somente quando retry automático for apropriado. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroResponse"];
+                };
+            };
+            /** @description Infraestrutura indisponível; observar Retry-After quando presente. */
+            503: {
+                headers: {
+                    "X-Request-Id"?: string;
+                    /** @description Segundos; somente quando retry automático for apropriado. */
+                    "Retry-After"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErroResponse"];
+                };
+            };
+        };
+    };
+    listarNotasCedente: {
+        parameters: {
+            query?: {
+                limit?: number;
+                cursor?: string;
+                fundo_id?: string;
+                situacao?: components["schemas"]["SituacaoNota"];
+                motivo?: components["schemas"]["CodigoRecusa"];
+            };
+            header?: never;
+            path: {
+                lote_id: string;
+                documento: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sucesso. */
+            200: {
+                headers: {
+                    /** @description Identificador de correlação da requisição atual. */
+                    "X-Request-Id"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotasCedentePageResponse"];
                 };
             };
             /** @description Requisição ou cursor inválido. */

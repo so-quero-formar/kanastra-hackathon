@@ -268,6 +268,10 @@ os novos textos são gravados nas próximas análises.
   de 64 MiB para os binários. São no máximo 3 arquivos por batch, 100 por lote e
   500.000 linhas não vazias por lote, conforme capacidades publicadas.
 
+## Painel do cedente
+
+As rotas em `/lotes/{lote_id}/cedentes` consultam as notas de um cedente em um lote (`antecipe/adapters/seller_queries.py`). A busca usa `results.seller`, coluna gerada a partir do documento original, criada e preenchida pela migração `0003`. Essa migração reescreve a tabela `results` com bloqueio exclusivo: em uma base com histórico, pare o worker antes de aplicá-la.
+
 ## Operação e aceitação
 
 API, worker e CLI emitem logs JSON estruturados em stderr, com schema versionado,

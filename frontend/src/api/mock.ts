@@ -306,6 +306,50 @@ export async function mockRequest(
             : [],
           url,
         );
+      if (parts[2] === "cedentes") {
+        const sellers = l.resumo.definitivo
+          ? fixture<DTO<"CedentesPageResponse">>("cedentes").itens
+          : [];
+        if (parts.length === 3) {
+          const busca = (url.searchParams.get("busca") || "").toLowerCase();
+          const digits = busca.replace(/\D/g, "");
+          return page(
+            sellers.filter(
+              (s) =>
+                s.nome.toLowerCase().includes(busca) ||
+                (!!digits && s.documento.startsWith(digits)),
+            ),
+            url,
+          );
+        }
+        if (!sellers.some((s) => s.documento === parts[3]))
+          fail(404, "Este cedente não tem notas processadas neste lote.");
+        if (parts[4] === "painel")
+          return {
+            ...fixture<DTO<"PainelCedenteResponse">>("painel_cedente"),
+            lote_id: l.id,
+            lote_nome: l.nome,
+            lote_status: l.status,
+            fundo_id: url.searchParams.get("fundo_id"),
+          };
+        const situacao = url.searchParams.get("situacao"),
+          motivo = url.searchParams.get("motivo");
+        return page(
+          fixture<DTO<"NotasCedentePageResponse">>(
+            "notas_cedente",
+          ).itens.filter(
+            (n) =>
+              (!situacao ||
+                situacao ===
+                  { APROVADO: "APROVADA", BARRADO: "RECUSADA" }[
+                    n.status as string
+                  ] ||
+                (situacao === "DADOS_INVALIDOS" && !n.status)) &&
+              (!motivo || n.motivos.some((m) => m.codigo === motivo)),
+          ),
+          url,
+        );
+      }
       if (parts[2] === "batches") {
         const b = options.body as FormData;
         const ids = JSON.parse(String(b.get("metadados")))
